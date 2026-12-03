@@ -198,8 +198,11 @@ try {
     }
 
     // v.1.0.4
-    // Migration: Add per-account platform_settings JSON column on social_accounts
+    // Migration: Add default_media and per-account platform_settings JSON column on social_accounts
     if (migration_table_exists($pdo, 'social_accounts')) {
+        if (!migration_column_exists($pdo, 'social_accounts', 'default_media')) {
+            $pdo->exec("ALTER TABLE `social_accounts` ADD COLUMN `default_media` TEXT COLLATE utf8mb4_bin NULL AFTER `platform_user_id`");
+        }
         if (!migration_column_exists($pdo, 'social_accounts', 'platform_settings')) {
             $pdo->exec("ALTER TABLE `social_accounts` ADD COLUMN `platform_settings` TEXT COLLATE utf8mb4_bin NULL AFTER `default_media`");
         }
