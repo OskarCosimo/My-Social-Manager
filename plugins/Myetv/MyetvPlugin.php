@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../app/Models/PluginSetting.php';
 require_once __DIR__ . '/../../app/Core/Config.php';
 require_once __DIR__ . '/../../app/Models/UsageManager.php';
+require_once __DIR__ . '/../../app/Services/MyetvOptionsService.php';
 
 class MyetvPlugin implements SocialPluginInterface {
     
@@ -166,22 +167,45 @@ class MyetvPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Publishes content to MYETV based on official API v1 documentation.
+     * Publishes content to MYETV based on official API v1 documentation and per-account defaults.
      */
-    public function publishPost(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPost(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $realToken = $accessToken;
         $decoded = json_decode($accessToken, true);
         if (is_array($decoded) && isset($decoded['token'])) {
             $realToken = $decoded['token'];
         }
 
+        $normalized = MyetvOptionsService::normalizeSettings($platformSettings);
         $plainContent = trim(html_entity_decode(strip_tags($content)));
 
         $payload = [
-            'type'    => 'text',
-            'text'    => $plainContent,
-            'privacy' => 'public'
+            'type'                   => 'text',
+            'text'                   => $plainContent,
+            'privacy'                => $normalized['privacy'],
+            'category_id'            => $normalized['category_id'],
+            'language'               => $normalized['language'],
+            'country'                => $normalized['country'],
+            'geolanguage_visibility' => $normalized['geolanguage_visibility'],
+            'geoip_access'           => $normalized['geoip_access'],
+            'geoip_visibility'       => $normalized['geoip_visibility'],
         ];
+
+        // Attach mutually exclusive GeoIP country list when GeoIP access or visibility is enabled
+        if (($normalized['geoip_access'] === 1 || $normalized['geoip_visibility'] === 1) && !empty($normalized['geoip_countries'])) {
+            $iso2Csv = implode(',', $normalized['geoip_countries']);
+            if ($normalized['geoip_mode'] === 'block') {
+                $payload['geoip_countryISO2_blocked'] = $iso2Csv;
+            } else {
+                $payload['geoip_countryISO2'] = $iso2Csv;
+            }
+        }
 
         if (!empty($mediaUrls[0])) {
             $payload['type'] = 'image';
