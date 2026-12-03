@@ -72,6 +72,7 @@ $router->get('/accounts', ['AccountController', 'index']);
 $router->post('/accounts/disconnect', ['AccountController', 'disconnect']);
 $router->post('/accounts/verify-token', ['AccountController', 'verifyToken']);
 $router->post('/accounts/save-default-media', ['AccountController', 'saveDefaultMedia']);
+$router->post('/accounts/save-myetv-settings', ['AccountController', 'saveMyetvSettings']);
 
 // --- AI Studio Routes ---
 $router->get('/ai-studio', ['AiStudioController', 'index']);
