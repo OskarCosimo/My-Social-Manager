@@ -136,6 +136,11 @@ require_once __DIR__ . '/../partials/header.php';
                                                             <i class="bi <?= $account['is_video_network'] ? 'bi-camera-video' : 'bi-image' ?>"></i> Custom <?= $account['is_video_network'] ? 'Video' : 'Image' ?> Set
                                                         </span>
                                                     <?php endif; ?>
+                                                    <?php if (!empty($account['has_custom_myetv_settings'])): ?>
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mt-1" style="font-size: 0.7rem;">
+                                                            <i class="bi bi-sliders"></i> Custom MYETV Defaults
+                                                        </span>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <td>
                                                     <span class="badge bg-secondary text-uppercase" title="<?= __('platform_user_id_label', ['id' => htmlspecialchars($account['platform_user_id'] ?? '')]) ?: ('ID: ' . htmlspecialchars($account['platform_user_id'] ?? '')) ?>">
@@ -172,6 +177,18 @@ require_once __DIR__ . '/../partials/header.php';
                                                 <td class="text-end">
                                                     <div class="d-flex justify-content-end gap-1">
                                                         
+                                                        <!-- MYETV Per-Account Publishing Defaults Button -->
+                                                        <?php if (!empty($account['is_myetv'])): ?>
+                                                            <button type="button"
+                                                                    class="btn btn-sm btn-outline-warning btn-myetv-settings d-inline-flex align-items-center gap-1"
+                                                                    data-account-id="<?= (int)$account['id'] ?>"
+                                                                    data-account-name="<?= htmlspecialchars($account['platform_name'] ?? '') ?>"
+                                                                    data-myetv-settings="<?= htmlspecialchars(json_encode($account['myetv_settings'] ?? []), ENT_QUOTES, 'UTF-8') ?>"
+                                                                    title="Configure MYETV Publishing Defaults">
+                                                                <i class="bi bi-sliders"></i>
+                                                            </button>
+                                                        <?php endif; ?>
+
                                                         <!-- Custom Fallback Media Button (for Video or Image mandated platforms) -->
                                                         <?php if (!empty($account['supports_media_fallback'])): ?>
                                                             <button type="button" 
@@ -299,6 +316,148 @@ require_once __DIR__ . '/../partials/header.php';
     </div>
 </div>
 
+<!-- Modal: MYETV Per-Account Publishing Defaults -->
+<div class="modal fade" id="myetvSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content shadow-lg border-0">
+            <form action="/accounts/save-myetv-settings" method="POST" id="myetvSettingsForm">
+                <input type="hidden" name="account_id" id="myetv_modal_account_id">
+                <input type="hidden" name="reset_defaults" id="myetv_reset_defaults" value="0">
+
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-sliders text-warning"></i> MYETV Publishing Defaults
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    <p class="text-body-secondary small mb-3">
+                        Configure default MYETV publishing metadata for <strong id="myetv_modal_account_name" class="text-body-emphasis"></strong>.
+                        These defaults apply automatically to all posts published to this account from Composer, AI Studio, RSS Feeds, and Channel Automations.
+                    </p>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label for="myetv_privacy" class="form-label fw-bold small text-body-emphasis">Content Privacy</label>
+                            <select name="privacy" id="myetv_privacy" class="form-select">
+                                <?php foreach ($myetvPrivacyOptions ?? [] as $val => $label): ?>
+                                    <option value="<?= htmlspecialchars($val) ?>"><?= htmlspecialchars($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="myetv_category_id" class="form-label fw-bold small text-body-emphasis">Category</label>
+                            <select name="category_id" id="myetv_category_id" class="form-select">
+                                <?php foreach ($myetvCategories ?? [] as $catId => $catLabel): ?>
+                                    <option value="<?= (int)$catId ?>"><?= htmlspecialchars($catLabel) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="myetv_language" class="form-label fw-bold small text-body-emphasis">Content Language (ISO3)</label>
+                            <select name="language" id="myetv_language" class="form-select">
+                                <?php foreach ($myetvLanguages ?? [] as $langCode => $langLabel): ?>
+                                    <option value="<?= htmlspecialchars($langCode) ?>"><?= htmlspecialchars($langLabel) ?> (<?= htmlspecialchars($langCode) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="myetv_country" class="form-label fw-bold small text-body-emphasis">Content Country / Nationality</label>
+                            <select name="country" id="myetv_country" class="form-select">
+                                <?php foreach ($myetvCountries ?? [] as $countryVal => $countryLabel): ?>
+                                    <option value="<?= htmlspecialchars($countryVal) ?>"><?= htmlspecialchars($countryLabel) ?> (<?= htmlspecialchars($countryVal) ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <hr class="my-3">
+
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="myetv_geolanguage_visibility" name="geolanguage_visibility" value="1">
+                            <label class="form-check-label fw-bold small text-body-emphasis" for="myetv_geolanguage_visibility">
+                                Enable Geolanguage Visibility Restriction
+                            </label>
+                        </div>
+                        <div class="form-text small">
+                            Uses the selected Content Language to apply MYETV geolanguage visibility rules.
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-body-tertiary border rounded">
+                        <h6 class="fw-bold small text-uppercase text-body-secondary mb-2">
+                            <i class="bi bi-geo-alt-fill text-primary me-1"></i> GeoIP Country Restrictions
+                        </h6>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="myetv_geoip_access" name="geoip_access" value="1">
+                                    <label class="form-check-label fw-semibold small text-body-emphasis" for="myetv_geoip_access">
+                                        GeoIP Content Access (`geoip_access`)
+                                    </label>
+                                </div>
+                                <div class="form-text small">Controls direct access to the content itself.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="myetv_geoip_visibility" name="geoip_visibility" value="1">
+                                    <label class="form-check-label fw-semibold small text-body-emphasis" for="myetv_geoip_visibility">
+                                        GeoIP Timeline Visibility (`geoip_visibility`)
+                                    </label>
+                                </div>
+                                <div class="form-text small">Controls show/hide visibility on timelines.</div>
+                            </div>
+                        </div>
+
+                        <div id="myetv_geoip_rules_box">
+                            <div class="mb-2">
+                                <label for="myetv_geoip_mode" class="form-label fw-bold small text-body-emphasis">GeoIP Rule Mode (Mutually Exclusive)</label>
+                                <select name="geoip_mode" id="myetv_geoip_mode" class="form-select form-select-sm">
+                                    <option value="allow">Allow ONLY selected countries (geoip_countryISO2)</option>
+                                    <option value="block">Block selected countries (geoip_countryISO2_blocked)</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-2">
+                                <label for="myetv_geoip_search" class="form-label fw-bold small text-body-emphasis">Select Countries (ISO2)</label>
+                                <input type="text" id="myetv_geoip_search" class="form-control form-control-sm mb-2" placeholder="Search country name or ISO2 code (e.g. Italy, US, GB)...">
+                                <select name="geoip_countries[]" id="myetv_geoip_countries" class="form-select form-select-sm" multiple size="6">
+                                    <?php foreach ($myetvGeoIpCountries ?? [] as $iso2 => $cLabel): ?>
+                                        <option value="<?= htmlspecialchars($iso2) ?>"><?= htmlspecialchars($cLabel) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text small">Hold Ctrl (Windows/Linux) or Cmd (Mac) to select multiple countries.</div>
+                            </div>
+
+                            <div class="mb-2">
+                                <label for="myetv_geoip_countries_manual" class="form-label fw-semibold small text-body-secondary">Or add comma-separated ISO2 codes</label>
+                                <input type="text" name="geoip_countries_manual" id="myetv_geoip_countries_manual" class="form-control form-control-sm font-monospace" placeholder="e.g. IT, US, GB">
+                            </div>
+
+                            <div class="small mt-2">
+                                <span class="fw-bold text-body-secondary">Selected ISO2:</span>
+                                <span id="myetv_geoip_selected_preview" class="font-monospace text-primary">None</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-body-tertiary">
+                    <button type="button" class="btn btn-outline-danger btn-sm me-auto" id="btn-reset-myetv">Reset to Defaults</button>
+                    <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4">Save MYETV Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Modal for File Manager Iframe -->
 <div class="modal fade" id="fileManagerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="height: 85vh;">
@@ -402,7 +561,100 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 3. Listen for file selection from standalone FileManager iframe
+    // 3. MYETV per-account publishing defaults modal logic
+    const myetvModalEl = document.getElementById('myetvSettingsModal');
+    if (myetvModalEl) {
+        const myetvModal = new bootstrap.Modal(myetvModalEl);
+        const myetvForm = document.getElementById('myetvSettingsForm');
+        const myetvAccId = document.getElementById('myetv_modal_account_id');
+        const myetvAccName = document.getElementById('myetv_modal_account_name');
+        const myetvResetInput = document.getElementById('myetv_reset_defaults');
+        const myetvPrivacy = document.getElementById('myetv_privacy');
+        const myetvCategory = document.getElementById('myetv_category_id');
+        const myetvLanguage = document.getElementById('myetv_language');
+        const myetvCountry = document.getElementById('myetv_country');
+        const myetvGeoLang = document.getElementById('myetv_geolanguage_visibility');
+        const myetvGeoAccess = document.getElementById('myetv_geoip_access');
+        const myetvGeoVisibility = document.getElementById('myetv_geoip_visibility');
+        const myetvGeoMode = document.getElementById('myetv_geoip_mode');
+        const myetvGeoCountries = document.getElementById('myetv_geoip_countries');
+        const myetvGeoManual = document.getElementById('myetv_geoip_countries_manual');
+        const myetvGeoSearch = document.getElementById('myetv_geoip_search');
+        const myetvGeoBox = document.getElementById('myetv_geoip_rules_box');
+        const myetvGeoPreview = document.getElementById('myetv_geoip_selected_preview');
+        const btnResetMyetv = document.getElementById('btn-reset-myetv');
+
+        function updateGeoIpUiState() {
+            const isActive = myetvGeoAccess.checked || myetvGeoVisibility.checked;
+            if (myetvGeoBox) {
+                myetvGeoBox.classList.toggle('opacity-50', !isActive);
+            }
+            const selected = Array.from(myetvGeoCountries.options)
+                .filter(opt => opt.selected)
+                .map(opt => opt.value);
+            myetvGeoPreview.textContent = selected.length > 0 ? selected.join(', ') : 'None';
+        }
+
+        document.querySelectorAll('.btn-myetv-settings').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const accId = this.getAttribute('data-account-id');
+                const accName = this.getAttribute('data-account-name');
+                let settings = {};
+                try {
+                    settings = JSON.parse(this.getAttribute('data-myetv-settings') || '{}') || {};
+                } catch (e) {
+                    settings = {};
+                }
+
+                myetvResetInput.value = '0';
+                myetvAccId.value = accId;
+                myetvAccName.textContent = accName;
+                myetvPrivacy.value = settings.privacy || 'public';
+                myetvCategory.value = String(settings.category_id || 1);
+                myetvLanguage.value = settings.language || 'nts';
+                myetvCountry.value = settings.country || 'INT';
+                myetvGeoLang.checked = Number(settings.geolanguage_visibility || 0) === 1;
+                myetvGeoAccess.checked = Number(settings.geoip_access || 0) === 1;
+                myetvGeoVisibility.checked = Number(settings.geoip_visibility || 0) === 1;
+                myetvGeoMode.value = settings.geoip_mode === 'block' ? 'block' : 'allow';
+                myetvGeoManual.value = '';
+                myetvGeoSearch.value = '';
+
+                const selectedSet = new Set(Array.isArray(settings.geoip_countries) ? settings.geoip_countries : []);
+                Array.from(myetvGeoCountries.options).forEach(opt => {
+                    opt.hidden = false;
+                    opt.selected = selectedSet.has(opt.value);
+                });
+
+                updateGeoIpUiState();
+                myetvModal.show();
+            });
+        });
+
+        [myetvGeoAccess, myetvGeoVisibility, myetvGeoCountries].forEach(el => {
+            if (el) el.addEventListener('change', updateGeoIpUiState);
+        });
+
+        if (myetvGeoSearch) {
+            myetvGeoSearch.addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                Array.from(myetvGeoCountries.options).forEach(opt => {
+                    opt.hidden = q !== '' && !opt.text.toLowerCase().includes(q) && !opt.value.toLowerCase().includes(q);
+                });
+            });
+        }
+
+        if (btnResetMyetv) {
+            btnResetMyetv.addEventListener('click', function () {
+                if (confirm('Reset MYETV defaults for this account back to platform defaults?')) {
+                    myetvResetInput.value = '1';
+                    myetvForm.submit();
+                }
+            });
+        }
+    }
+
+    // 4. Listen for file selection from standalone FileManager iframe
     window.addEventListener('message', function(event) {
         if (event.data && event.data.type === 'file_selected' && event.data.url) {
             inputDefaultMedia.value = event.data.url;
