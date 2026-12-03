@@ -197,6 +197,14 @@ try {
         }
     }
 
+    // v.1.0.4
+    // Migration: Add per-account platform_settings JSON column on social_accounts
+    if (migration_table_exists($pdo, 'social_accounts')) {
+        if (!migration_column_exists($pdo, 'social_accounts', 'platform_settings')) {
+            $pdo->exec("ALTER TABLE `social_accounts` ADD COLUMN `platform_settings` TEXT COLLATE utf8mb4_bin NULL AFTER `default_media`");
+        }
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
