@@ -27,6 +27,26 @@ class SocialAccount {
     }
 
     /**
+     * Ensure platform_settings column exists on social_accounts table
+     */
+    public static function ensurePlatformSettingsColumn(): void {
+        static $checked = false;
+        if ($checked) return;
+
+        $db = Database::getInstance();
+        try {
+            $db->query("SELECT platform_settings FROM social_accounts LIMIT 1");
+        } catch (\PDOException $e) {
+            try {
+                $db->exec("ALTER TABLE social_accounts ADD COLUMN platform_settings TEXT NULL");
+            } catch (\PDOException $ex) {
+                // Concurrency catch
+            }
+        }
+        $checked = true;
+    }
+
+    /**
      * Save or update a social connection token with optional expiry and refresh token.
      */
     public static function save(
@@ -39,6 +59,7 @@ class SocialAccount {
         ?string $tokenExpiresAt = null
     ): bool {
         self::ensureDefaultMediaColumn();
+        self::ensurePlatformSettingsColumn();
         $db = Database::getInstance();
 
         $checkStmt = $db->prepare("
@@ -115,6 +136,35 @@ class SocialAccount {
     }
 
     /**
+     * Update per-account JSON platform publishing settings
+     */
+    public static function updatePlatformSettings(int $accountId, int $userId, array $settings): bool {
+        self::ensurePlatformSettingsColumn();
+        $db = Database::getInstance();
+        $json = !empty($settings)
+            ? json_encode($settings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            : null;
+        $stmt = $db->prepare("UPDATE social_accounts SET platform_settings = ? WHERE id = ? AND user_id = ?");
+        return $stmt->execute([$json, $accountId, $userId]);
+    }
+
+    /**
+     * Get per-account decoded platform publishing settings
+     */
+    public static function getPlatformSettings(int $accountId, int $userId): array {
+        self::ensurePlatformSettingsColumn();
+        $db = Database::getInstance();
+        $stmt = $db->prepare("SELECT platform_settings FROM social_accounts WHERE id = ? AND user_id = ?");
+        $stmt->execute([$accountId, $userId]);
+        $raw = $stmt->fetchColumn();
+        if (!$raw) {
+            return [];
+        }
+        $decoded = json_decode((string)$raw, true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
      * Update token expiration date specifically
      */
     public static function updateTokenExpiry(int $accountId, int $userId, ?string $tokenExpiresAt): bool {
@@ -128,6 +178,7 @@ class SocialAccount {
      */
     public static function getUserAccounts(int $userId): array {
         self::ensureDefaultMediaColumn();
+        self::ensurePlatformSettingsColumn();
         $db = Database::getInstance();
         $stmt = $db->prepare("SELECT * FROM social_accounts WHERE user_id = ? ORDER BY id DESC");
         $stmt->execute([$userId]);
@@ -139,6 +190,7 @@ class SocialAccount {
      */
     public static function getAccountById(int $accountId, int $userId): ?array {
         self::ensureDefaultMediaColumn();
+        self::ensurePlatformSettingsColumn();
         $db = Database::getInstance();
         $stmt = $db->prepare("SELECT * FROM social_accounts WHERE id = ? AND user_id = ?");
         $stmt->execute([$accountId, $userId]);
