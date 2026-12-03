@@ -6,6 +6,7 @@ require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Services/MediaFallbackService.php';
+require_once __DIR__ . '/../Services/MyetvOptionsService.php';
 
 class AccountController {
     
@@ -25,6 +26,12 @@ class AccountController {
 
         $pluginManager = new PluginManager();
         $availablePlugins = $pluginManager->getActivePlugins();
+
+        $myetvPrivacyOptions = MyetvOptionsService::getPrivacyOptions();
+        $myetvCategories     = MyetvOptionsService::getCategories();
+        $myetvLanguages      = MyetvOptionsService::getLanguages();
+        $myetvCountries      = MyetvOptionsService::getCountries();
+        $myetvGeoIpCountries = MyetvOptionsService::getGeoIpCountries();
 
         $now = new DateTime();
         foreach ($connectedAccounts as &$account) {
@@ -72,6 +79,20 @@ class AccountController {
             $account['global_admin_default'] = $account['is_video_network'] 
                 ? MediaFallbackService::getDefaultVideo($account['plugin_id']) 
                 : MediaFallbackService::getDefaultImage($account['plugin_id']);
+
+            // Load normalized per-account MYETV publishing settings
+            $account['is_myetv'] = (($account['plugin_id'] ?? '') === 'myetv');
+            if ($account['is_myetv']) {
+                $rawPlatformSettings = [];
+                if (!empty($account['platform_settings'])) {
+                    $decoded = json_decode((string)$account['platform_settings'], true);
+                    if (is_array($decoded)) {
+                        $rawPlatformSettings = $decoded;
+                    }
+                }
+                $account['has_custom_myetv_settings'] = !empty($rawPlatformSettings);
+                $account['myetv_settings'] = MyetvOptionsService::normalizeSettings($rawPlatformSettings);
+            }
         }
         unset($account);
 
@@ -101,6 +122,73 @@ class AccountController {
             $_SESSION['success'] = "Custom fallback media updated for this account.";
         } else {
             $_SESSION['error'] = "Failed to update custom fallback media.";
+        }
+
+        header('Location: /accounts');
+        exit;
+    }
+
+    /**
+     * Save per-account MYETV publishing defaults (category, language, country, privacy, GeoIP/Geolanguage)
+     */
+    public function saveMyetvSettings(): void {
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /login');
+            exit;
+        }
+
+        $userId = (int)$_SESSION['user_id'];
+        $accountId = (int)($_POST['account_id'] ?? 0);
+
+        if ($accountId <= 0) {
+            $_SESSION['error'] = "Invalid account ID.";
+            header('Location: /accounts');
+            exit;
+        }
+
+        $account = SocialAccount::getAccountById($accountId, $userId);
+        if (!$account || ($account['plugin_id'] ?? '') !== 'myetv') {
+            $_SESSION['error'] = "MYETV account not found.";
+            header('Location: /accounts');
+            exit;
+        }
+
+        if (!empty($_POST['reset_defaults'])) {
+            if (SocialAccount::updatePlatformSettings($accountId, $userId, [])) {
+                $_SESSION['success'] = "MYETV default publishing settings cleared for this account.";
+            } else {
+                $_SESSION['error'] = "Failed to reset MYETV publishing settings.";
+            }
+            header('Location: /accounts');
+            exit;
+        }
+
+        // Merge manually typed ISO2 codes (if any) with multi-select ISO2 choices
+        $selectedCountries = $_POST['geoip_countries'] ?? [];
+        if (!is_array($selectedCountries)) {
+            $selectedCountries = [];
+        }
+        $manualIso2Input = trim((string)($_POST['geoip_countries_manual'] ?? ''));
+        if ($manualIso2Input !== '') {
+            $selectedCountries = array_merge($selectedCountries, explode(',', $manualIso2Input));
+        }
+
+        $normalized = MyetvOptionsService::normalizeSettings([
+            'privacy'                => $_POST['privacy'] ?? 'public',
+            'category_id'            => $_POST['category_id'] ?? 1,
+            'language'               => $_POST['language'] ?? 'nts',
+            'country'                => $_POST['country'] ?? 'INT',
+            'geolanguage_visibility' => !empty($_POST['geolanguage_visibility']) ? 1 : 0,
+            'geoip_access'           => !empty($_POST['geoip_access']) ? 1 : 0,
+            'geoip_visibility'       => !empty($_POST['geoip_visibility']) ? 1 : 0,
+            'geoip_mode'             => $_POST['geoip_mode'] ?? 'allow',
+            'geoip_countries'        => $selectedCountries,
+        ]);
+
+        if (SocialAccount::updatePlatformSettings($accountId, $userId, $normalized)) {
+            $_SESSION['success'] = "MYETV publishing defaults updated for this account.";
+        } else {
+            $_SESSION['error'] = "Failed to update MYETV publishing defaults.";
         }
 
         header('Location: /accounts');
