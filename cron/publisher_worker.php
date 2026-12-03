@@ -8,6 +8,7 @@ if (!defined('BASE_PATH')) {
 require_once BASE_PATH . 'app/Core/Config.php';
 require_once BASE_PATH . 'app/Core/Database.php';
 require_once BASE_PATH . 'app/Core/SocialPluginInterface.php';
+require_once BASE_PATH . 'app/Models/SocialAccount.php';
 require_once BASE_PATH . 'app/Models/UsageManager.php';
 require_once BASE_PATH . 'app/Models/MailingList.php';
 require_once BASE_PATH . 'app/Core/Mailer.php';
@@ -22,11 +23,14 @@ date_default_timezone_set('UTC');
 
 echo "[START] Publisher Worker started at " . date('Y-m-d H:i:s') . "\n";
 
+// Ensure platform_settings column exists before querying social_accounts
+SocialAccount::ensurePlatformSettingsColumn();
+
 $db = Database::getInstance();
 
 // Use LEFT JOIN to support posts with NULL social_account_id (Mailing List campaigns)
 $stmt = $db->prepare("
-    SELECT p.*, s.plugin_id AS network_type, s.access_token, s.refresh_token, s.platform_user_id, s.platform_name
+    SELECT p.*, s.plugin_id AS network_type, s.access_token, s.refresh_token, s.platform_user_id, s.platform_name, s.platform_settings
     FROM posts p
     LEFT JOIN social_accounts s ON p.social_account_id = s.id
     WHERE p.status = 'scheduled' 
@@ -194,6 +198,14 @@ foreach ($posts as $post) {
                     }
                 }
 
+                $platformSettings = [];
+                if (!empty($post['platform_settings'])) {
+                    $decodedSettings = json_decode((string)$post['platform_settings'], true);
+                    if (is_array($decodedSettings)) {
+                        $platformSettings = $decodedSettings;
+                    }
+                }
+
                 $cleanContent = $post['content'];
                 $sourceLink = $post['source_link'] ?? null;
                 $result = null;
@@ -203,14 +215,16 @@ foreach ($posts as $post) {
                         $cleanContent, 
                         $mediaUrlsArray, 
                         $post['access_token'], 
-                        $sourceLink
+                        $sourceLink,
+                        $platformSettings
                     );
                 } elseif (method_exists($pluginInstance, 'publishPost')) {
                     $result = $pluginInstance->publishPost(
                         $cleanContent, 
                         $mediaUrlsArray, 
                         $post['access_token'],
-                        $sourceLink
+                        $sourceLink,
+                        $platformSettings
                     );
                 } else {
                     $publishMethod = null;
