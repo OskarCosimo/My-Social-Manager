@@ -258,6 +258,8 @@ CREATE TABLE `social_accounts` (
   `refresh_token` text COLLATE utf8mb4_bin,
   `token_expires_at` datetime DEFAULT NULL,
   `platform_user_id` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
+  `default_media` text COLLATE utf8mb4_bin,
+  `platform_settings` text COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`),
