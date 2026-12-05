@@ -147,21 +147,33 @@ class MyetvPlugin implements SocialPluginInterface {
         ]);
         $responseRaw = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
         curl_close($ch);
 
-        $profile = json_decode($responseRaw, true) ?? [];
+        if ($curlError) {
+            return [
+                'valid'   => false,
+                'message' => 'Connection error: ' . $curlError
+            ];
+        }
+
+        $profile = json_decode((string)$responseRaw, true) ?? [];
 
         if ($httpCode === 200 && (!empty($profile['id']) || !empty($profile['username']))) {
             $name = $profile['username'] ?? $profile['name'] ?? 'User';
             return [
-                'valid' => true,
+                'valid'   => true,
                 'message' => "MYETV active (@{$name})"
             ];
         }
 
         $errorMsg = $profile['message'] ?? $profile['error_description'] ?? "Session expired or invalid (HTTP {$httpCode})";
+        if ($httpCode === 401 || ($profile['error'] ?? '') === 'expired_token') {
+            $errorMsg .= ' Please reconnect your MYETV account.';
+        }
+
         return [
-            'valid' => false,
+            'valid'   => false,
             'message' => $errorMsg
         ];
     }
@@ -184,6 +196,14 @@ class MyetvPlugin implements SocialPluginInterface {
 
         $normalized = MyetvOptionsService::normalizeSettings($platformSettings);
         $plainContent = trim(html_entity_decode(strip_tags($content)));
+
+        // Detect URL from content when posting manually without an explicit sourceLink
+        $effectiveLink = !empty($sourceLink) ? trim($sourceLink) : null;
+        if (empty($effectiveLink) && empty($mediaUrls[0])) {
+            if (preg_match('/https?:\/\/[^\s<>"\'\)]+/u', $plainContent, $urlMatch)) {
+                $effectiveLink = $urlMatch[0];
+            }
+        }
 
         $payload = [
             'type'                   => 'text',
@@ -210,9 +230,12 @@ class MyetvPlugin implements SocialPluginInterface {
         if (!empty($mediaUrls[0])) {
             $payload['type'] = 'image';
             $payload['image_url'] = $mediaUrls[0];
-        } elseif (!empty($sourceLink)) {
+            if (!empty($effectiveLink)) {
+                $payload['link_url'] = $effectiveLink;
+            }
+        } elseif (!empty($effectiveLink)) {
             $payload['type'] = 'link';
-            $payload['link_url'] = $sourceLink;
+            $payload['link_url'] = $effectiveLink;
         }
 
         $ch = curl_init(self::API_POST_URL);
@@ -237,7 +260,7 @@ class MyetvPlugin implements SocialPluginInterface {
             ];
         }
 
-        $responseData = json_decode($response, true);
+        $responseData = json_decode((string)$response, true);
 
         if ($httpCode >= 200 && $httpCode < 300 && (isset($responseData['status']) && $responseData['status'] === 'success')) {
             return [
@@ -246,9 +269,14 @@ class MyetvPlugin implements SocialPluginInterface {
             ];
         }
 
+        $errorMsg = $responseData['message'] ?? 'API Error (HTTP ' . $httpCode . ')';
+        if ($httpCode === 401 || ($responseData['error'] ?? '') === 'expired_token') {
+            $errorMsg .= ' Please reconnect your MYETV account in Social Accounts.';
+        }
+
         return [
             'success' => false,
-            'error'   => $responseData['message'] ?? 'API Error (HTTP ' . $httpCode . ')'
+            'error'   => $errorMsg
         ];
     }
 
