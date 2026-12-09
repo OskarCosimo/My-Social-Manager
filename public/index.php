@@ -1,5 +1,4 @@
-<?php
-// public/index.php
+<?php // public/index.php
 
 // Installer lock verification guard
 $lockFile = dirname(__DIR__) . '/install/installed.lock';
@@ -196,6 +195,9 @@ $router->post('/channel-automations/delete', ['ChannelAutomationController', 'de
 // Settings & System Routes
 $router->get('/settings', ['SettingsController', 'index']);
 $router->post('/settings/save', ['SettingsController', 'save']);
+$router->post('/settings/password', ['SettingsController', 'changePassword']);
+$router->get('/settings/password/2fa', ['SettingsController', 'showPassword2fa']);
+$router->post('/settings/password/2fa', ['SettingsController', 'verifyPassword2fa']);
 
 // File Manager Route
 $router->get('/filemanager', ['FileManagerController', 'index']);
