@@ -1,5 +1,4 @@
-<?php
-// app/Views/settings/index.php
+<?php // app/Views/settings/index.php
 if (!isset($_SESSION['user_id'])) exit;
 ?>
 <?php require_once __DIR__ . '/../partials/header.php'; ?>
@@ -78,13 +77,16 @@ if (!isset($_SESSION['user_id'])) exit;
             </div>
             <div class="card-body p-4">
                 <form action="/settings/password" method="POST">
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold text-body"><?= __('current_password') ?></label>
-                        <input type="password" name="current_password" class="form-control" required>
-                    </div>
+                    <?php if (!empty($user['password'])): ?>
+                        <!-- Only require current password when the account already has a local password -->
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-body"><?= __('current_password') ?></label>
+                            <input type="password" name="current_password" class="form-control" required>
+                        </div>
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-body"><?= __('new_password') ?></label>
-                        <input type="password" name="new_password" class="form-control" required>
+                        <input type="password" name="new_password" class="form-control" minlength="8" required>
                     </div>
                     <button type="submit" class="btn btn-sm btn-danger d-inline-flex align-items-center gap-1">
                         <i class="bi bi-key"></i> <?= __('change_password') ?>
