@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../app/Models/PluginSetting.php';
 require_once __DIR__ . '/../../app/Core/Config.php';
 require_once __DIR__ . '/../../app/Models/UsageManager.php';
+require_once __DIR__ . '/../../app/Core/Database.php';
 require_once __DIR__ . '/../../app/Services/MyetvOptionsService.php';
 
 class MyetvPlugin implements SocialPluginInterface {
@@ -82,7 +83,7 @@ class MyetvPlugin implements SocialPluginInterface {
         $responseRaw = curl_exec($ch);
         curl_close($ch);
 
-        $response = json_decode($responseRaw, true);
+        $response = json_decode((string)$responseRaw, true);
 
         if (isset($response['error']) || empty($response['access_token'])) {
             throw new Exception("Token Error: " . ($response['error_description'] ?? 'Failed to obtain token.'));
@@ -101,7 +102,7 @@ class MyetvPlugin implements SocialPluginInterface {
         $profileRaw = curl_exec($ch2);
         curl_close($ch2);
         
-        $profile = json_decode($profileRaw, true);
+        $profile = json_decode((string)$profileRaw, true);
 
         if (!UsageManager::canAddAccount($_SESSION['user_id'])) {
             throw new Exception("You have reached the maximum number of social accounts allowed for your plan.");
@@ -112,11 +113,12 @@ class MyetvPlugin implements SocialPluginInterface {
         $feedUrl = "https://feed.myetv.tv/{$type}/" . rawurlencode($username);
 
         $bundledToken = json_encode([
-            'token'       => $accessToken,
-            'type'        => $type,
-            'username'    => $username,
-            'profile_url' => $profile['profile_url'] ?? '',
-            'feed_url'    => $feedUrl
+            'token'         => $accessToken,
+            'refresh_token' => $refreshToken,
+            'type'          => $type,
+            'username'      => $username,
+            'profile_url'   => $profile['profile_url'] ?? '',
+            'feed_url'      => $feedUrl
         ]);
 
         return [
@@ -129,14 +131,171 @@ class MyetvPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Live verification of MYETV user access token
+     * Exchange a stored MYETV refresh token for a fresh access/refresh token pair and persist it in DB
+     */
+    private function refreshAccessToken(string $storedAccessToken): ?array {
+        $decoded = json_decode($storedAccessToken, true);
+        $isJson = is_array($decoded);
+        $refreshToken = $isJson ? ($decoded['refresh_token'] ?? '') : '';
+        $accountId = null;
+
+        // Look up account row to recover refresh_token column if missing from JSON and to update by primary key
+        try {
+            $db = Database::getInstance();
+            $stmt = $db->prepare("SELECT id, refresh_token FROM social_accounts WHERE access_token = ? LIMIT 1");
+            $stmt->execute([$storedAccessToken]);
+            $accountRow = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($accountRow) {
+                $accountId = (int)$accountRow['id'];
+                if (empty($refreshToken) && !empty($accountRow['refresh_token'])) {
+                    $refreshToken = (string)$accountRow['refresh_token'];
+                }
+            }
+        } catch (Exception $e) {
+            error_log("MYETV account lookup during refresh failed: " . $e->getMessage());
+        }
+
+        if (empty($refreshToken)) {
+            return null;
+        }
+
+        $settings = PluginSetting::getForPlugin($this->getId());
+        $clientId = trim((string)($settings['client_id'] ?? ''));
+        $clientSecret = trim((string)($settings['client_secret'] ?? ''));
+
+        if (empty($clientId) || empty($clientSecret)) {
+            return null;
+        }
+
+        $postData = http_build_query([
+            'grant_type'    => 'refresh_token',
+            'refresh_token' => $refreshToken,
+            'client_id'     => $clientId,
+            'client_secret' => $clientSecret
+        ]);
+
+        $ch = curl_init(self::API_TOKEN_URL);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $postData);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/x-www-form-urlencoded',
+            'Accept: application/json'
+        ]);
+        $refRaw = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $refRes = json_decode((string)$refRaw, true);
+        if ($httpCode !== 200 || empty($refRes['access_token'])) {
+            return null;
+        }
+
+        $newAccessToken = (string)$refRes['access_token'];
+        $newRefreshToken = !empty($refRes['refresh_token']) ? (string)$refRes['refresh_token'] : $refreshToken;
+        $expiresIn = (int)($refRes['expires_in'] ?? (86400 * 60));
+        $newExpiresAt = date('Y-m-d H:i:s', time() + $expiresIn);
+
+        if ($isJson) {
+            $decoded['token'] = $newAccessToken;
+            $decoded['refresh_token'] = $newRefreshToken;
+            $updatedStoredToken = json_encode($decoded);
+        } else {
+            $updatedStoredToken = json_encode([
+                'token'         => $newAccessToken,
+                'refresh_token' => $newRefreshToken
+            ]);
+        }
+
+        try {
+            $db = Database::getInstance();
+            if ($accountId !== null) {
+                $upStmt = $db->prepare("
+                    UPDATE social_accounts
+                    SET access_token = ?, refresh_token = ?, token_expires_at = ?
+                    WHERE id = ?
+                ");
+                $upStmt->execute([$updatedStoredToken, $newRefreshToken, $newExpiresAt, $accountId]);
+            } else {
+                $upStmt = $db->prepare("
+                    UPDATE social_accounts
+                    SET access_token = ?, refresh_token = ?, token_expires_at = ?
+                    WHERE access_token = ?
+                ");
+                $upStmt->execute([$updatedStoredToken, $newRefreshToken, $newExpiresAt, $storedAccessToken]);
+            }
+        } catch (Exception $e) {
+            error_log("MYETV auto-refresh DB update failed: " . $e->getMessage());
+        }
+
+        return [
+            'token'       => $newAccessToken,
+            'expires_at'  => $newExpiresAt,
+            'stored_json' => $updatedStoredToken
+        ];
+    }
+
+    /**
+     * Retrieve a valid MYETV access token, proactively refreshing if expired or expiring soon
+     */
+    private function getValidAccessToken(string $storedAccessToken, bool $forceLiveCheck = false): array {
+        $decoded = json_decode($storedAccessToken, true);
+        $realToken = (is_array($decoded) && isset($decoded['token'])) ? (string)$decoded['token'] : $storedAccessToken;
+
+        // Check stored expiration timestamp to trigger proactive refresh before posting
+        $isExpiringSoon = false;
+        try {
+            $db = Database::getInstance();
+            $stmt = $db->prepare("SELECT token_expires_at FROM social_accounts WHERE access_token = ? LIMIT 1");
+            $stmt->execute([$storedAccessToken]);
+            $expiresAt = $stmt->fetchColumn();
+            if (!empty($expiresAt) && strtotime((string)$expiresAt) <= (time() + 300)) {
+                $isExpiringSoon = true;
+            }
+        } catch (Exception $e) {
+            // Continue with current token if DB lookup fails
+        }
+
+        if ($isExpiringSoon) {
+            $refreshed = $this->refreshAccessToken($storedAccessToken);
+            if ($refreshed !== null) {
+                return $refreshed;
+            }
+        }
+
+        if ($forceLiveCheck) {
+            $ch = curl_init(self::API_ME_URL);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                "Authorization: Bearer {$realToken}",
+                "Accept: application/json"
+            ]);
+            curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($httpCode === 401) {
+                $refreshed = $this->refreshAccessToken($storedAccessToken);
+                if ($refreshed !== null) {
+                    return $refreshed;
+                }
+            }
+        }
+
+        return [
+            'token'       => $realToken,
+            'stored_json' => $storedAccessToken
+        ];
+    }
+
+    /**
+     * Live verification of MYETV user access token (with automatic refresh fallback)
      */
     public function checkTokenStatus(string $accessToken): array {
-        $realToken = $accessToken;
-        $decoded = json_decode($accessToken, true);
-        if (is_array($decoded) && isset($decoded['token'])) {
-            $realToken = $decoded['token'];
-        }
+        $tokenInfo = $this->getValidAccessToken($accessToken, true);
+        $realToken = $tokenInfo['token'];
 
         $ch = curl_init(self::API_ME_URL);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -161,10 +320,14 @@ class MyetvPlugin implements SocialPluginInterface {
 
         if ($httpCode === 200 && (!empty($profile['id']) || !empty($profile['username']))) {
             $name = $profile['username'] ?? $profile['name'] ?? 'User';
-            return [
+            $status = [
                 'valid'   => true,
                 'message' => "MYETV active (@{$name})"
             ];
+            if (isset($tokenInfo['expires_at'])) {
+                $status['expires_at'] = $tokenInfo['expires_at'];
+            }
+            return $status;
         }
 
         $errorMsg = $profile['message'] ?? $profile['error_description'] ?? "Session expired or invalid (HTTP {$httpCode})";
@@ -179,6 +342,33 @@ class MyetvPlugin implements SocialPluginInterface {
     }
 
     /**
+     * Execute HTTP POST request to MYETV publishcontents API
+     */
+    private function sendPublishRequest(array $payload, string $bearerToken): array {
+        $ch = curl_init(self::API_POST_URL);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $bearerToken,
+            'Accept: application/json'
+        ]);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        return [
+            'http_code'  => $httpCode,
+            'curl_error' => $curlError,
+            'data'       => json_decode((string)$response, true)
+        ];
+    }
+
+    /**
      * Publishes content to MYETV based on official API v1 documentation and per-account defaults.
      */
     public function publishPost(
@@ -188,11 +378,9 @@ class MyetvPlugin implements SocialPluginInterface {
         ?string $sourceLink = null,
         array $platformSettings = []
     ): array {
-        $realToken = $accessToken;
-        $decoded = json_decode($accessToken, true);
-        if (is_array($decoded) && isset($decoded['token'])) {
-            $realToken = $decoded['token'];
-        }
+        $tokenInfo = $this->getValidAccessToken($accessToken, false);
+        $realToken = $tokenInfo['token'];
+        $currentStoredToken = $tokenInfo['stored_json'] ?? $accessToken;
 
         $normalized = MyetvOptionsService::normalizeSettings($platformSettings);
         $plainContent = trim(html_entity_decode(strip_tags($content)));
@@ -238,29 +426,25 @@ class MyetvPlugin implements SocialPluginInterface {
             $payload['link_url'] = $effectiveLink;
         }
 
-        $ch = curl_init(self::API_POST_URL);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $realToken,
-            'Accept: application/json'
-        ]);
+        $res = $this->sendPublishRequest($payload, $realToken);
 
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-        curl_close($ch);
+        // Retry once after automatic token refresh if API reports an expired or invalid token
+        if ($res['http_code'] === 401) {
+            $refreshed = $this->refreshAccessToken($currentStoredToken);
+            if ($refreshed !== null) {
+                $res = $this->sendPublishRequest($payload, $refreshed['token']);
+            }
+        }
 
-        if ($curlError) {
+        if (!empty($res['curl_error'])) {
             return [
                 'success' => false,
-                'error'   => 'cURL Error: ' . $curlError
+                'error'   => 'cURL Error: ' . $res['curl_error']
             ];
         }
 
-        $responseData = json_decode((string)$response, true);
+        $httpCode = $res['http_code'];
+        $responseData = $res['data'];
 
         if ($httpCode >= 200 && $httpCode < 300 && (isset($responseData['status']) && $responseData['status'] === 'success')) {
             return [
