@@ -2,6 +2,8 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `team_messages`;
+DROP TABLE IF EXISTS `team_members`;
 DROP TABLE IF EXISTS `payment_transactions`;
 DROP TABLE IF EXISTS `post_targets`;
 DROP TABLE IF EXISTS `group_account`;
@@ -45,13 +47,14 @@ CREATE TABLE `plans` (
   `max_emails_per_month` int DEFAULT '0',
   `max_subscribers_per_list` int DEFAULT '0',
   `max_mailing_lists` int DEFAULT '0',
+  `max_team_members` int NOT NULL DEFAULT '0',
   `is_hidden` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Default seed: Plan 1 (Default / Free plan)
-INSERT INTO `plans` (`id`, `name`, `plan_code`, `stripe_price_id`, `price`, `billing_cycle`, `max_accounts`, `max_posts`, `post_period`, `ai_credits_month`, `ai_credits_period`, `is_default`, `ai_max_campaign_posts`, `ai_max_daily_posts`, `max_storage_size`, `max_upload_size`, `max_rss_feeds`, `max_rss_posts`, `max_channel_automations`, `max_channel_posts`, `max_emails_per_month`, `max_subscribers_per_list`, `max_mailing_lists`, `is_hidden`)
-VALUES (1, 'Free Plan', 'free', NULL, 0.00, 'monthly', 3, 50, 'monthly', 10, 'monthly', 1, 3, 2, '500MB', '25MB', 3, 30, 2, 20, 100, 50, 1, 0);
+INSERT INTO `plans` (`id`, `name`, `plan_code`, `stripe_price_id`, `price`, `billing_cycle`, `max_accounts`, `max_posts`, `post_period`, `ai_credits_month`, `ai_credits_period`, `is_default`, `ai_max_campaign_posts`, `ai_max_daily_posts`, `max_storage_size`, `max_upload_size`, `max_rss_feeds`, `max_rss_posts`, `max_channel_automations`, `max_channel_posts`, `max_emails_per_month`, `max_subscribers_per_list`, `max_mailing_lists`, `max_team_members`, `is_hidden`)
+VALUES (1, 'Free Plan', 'free', NULL, 0.00, 'monthly', 3, 50, 'monthly', 10, 'monthly', 1, 3, 2, '500MB', '25MB', 3, 30, 2, 20, 100, 50, 1, 0, 0);
 
 -- Table: users (with email encrypted at rest and deterministic HMAC blind index)
 CREATE TABLE `users` (
@@ -92,6 +95,48 @@ CREATE TABLE `users` (
   UNIQUE KEY `idx_users_email_hash` (`email_hash`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `users_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Table: team_members (workspace invitations, roles, and per-content-provider approval rules)
+CREATE TABLE `team_members` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `owner_user_id` int NOT NULL,
+  `member_user_id` int DEFAULT NULL,
+  `member_email` text COLLATE utf8mb4_bin NOT NULL,
+  `member_email_hash` varchar(64) COLLATE utf8mb4_bin NOT NULL,
+  `role` enum('editor','moderator','content_provider') COLLATE utf8mb4_bin NOT NULL DEFAULT 'content_provider',
+  `requires_approval` tinyint(1) NOT NULL DEFAULT '1',
+  `status` enum('pending','accepted','declined','revoked') COLLATE utf8mb4_bin NOT NULL DEFAULT 'pending',
+  `invite_token` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL,
+  `invited_by_user_id` int NOT NULL,
+  `accepted_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_team_owner_email_hash` (`owner_user_id`,`member_email_hash`),
+  UNIQUE KEY `idx_team_invite_token` (`invite_token`),
+  KEY `idx_team_member_user_id` (`member_user_id`),
+  KEY `idx_team_status` (`status`),
+  CONSTRAINT `fk_team_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_team_member` FOREIGN KEY (`member_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_team_inviter` FOREIGN KEY (`invited_by_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Table: team_messages (internal team communication & announcements)
+CREATE TABLE `team_messages` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `owner_user_id` int NOT NULL,
+  `sender_user_id` int NOT NULL,
+  `recipient_user_id` int DEFAULT NULL,
+  `message` text COLLATE utf8mb4_bin NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_tm_owner` (`owner_user_id`),
+  KEY `idx_tm_sender` (`sender_user_id`),
+  KEY `idx_tm_recipient` (`recipient_user_id`),
+  CONSTRAINT `fk_tm_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_tm_sender` FOREIGN KEY (`sender_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_tm_recipient` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Table: payment_transactions (tracks platform plan subscriptions, AI credit top-ups, and payment receipts)
@@ -238,13 +283,14 @@ CREATE TABLE `groups` (
 CREATE TABLE `posts` (
   `id` int NOT NULL AUTO_INCREMENT,
   `user_id` int NOT NULL,
+  `created_by_user_id` int DEFAULT NULL,
   `campaign_id` int unsigned DEFAULT NULL,
   `social_account_id` int DEFAULT NULL,
   `content` text COLLATE utf8mb4_bin NOT NULL,
   `media_url` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
   `media_urls` json DEFAULT NULL,
   `scheduled_at` datetime DEFAULT NULL,
-  `status` enum('draft','scheduled','published','failed') COLLATE utf8mb4_bin DEFAULT 'draft',
+  `status` enum('draft','pending_approval','scheduled','published','failed') COLLATE utf8mb4_bin DEFAULT 'draft',
   `scheduled_for` datetime DEFAULT NULL,
   `published_at` datetime DEFAULT NULL,
   `error_log` text COLLATE utf8mb4_bin,
@@ -254,8 +300,10 @@ CREATE TABLE `posts` (
   `is_channel_automation` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`),
+  KEY `idx_posts_created_by` (`created_by_user_id`),
   KEY `fk_posts_campaign` (`campaign_id`),
   CONSTRAINT `fk_posts_campaign` FOREIGN KEY (`campaign_id`) REFERENCES `ai_campaigns` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_posts_created_by` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `posts_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
