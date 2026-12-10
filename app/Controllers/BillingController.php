@@ -6,8 +6,10 @@ require_once __DIR__ . '/../Core/StripeClient.php';
 require_once __DIR__ . '/../Core/PayPalClient.php';
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Models/Plan.php';
+require_once __DIR__ . '/../Models/User.php';
 require_once __DIR__ . '/../Models/SystemSetting.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
+require_once __DIR__ . '/../Models/PaymentTransaction.php';
 
 class BillingController {
     
@@ -77,14 +79,13 @@ class BillingController {
             exit;
         }
 
-        // UPGRADE INSTANT
+        // UPGRADE INSTANT (Stripe Checkout when stripe_price_id is configured)
         if (!empty($priceId)) {
             $this->checkoutWithParams($priceId, $newPlanId, $userId);
             exit;
         }
 
-        $updateStmt = $db->prepare("UPDATE users SET plan_id = ? WHERE id = ?");
-        $updateStmt->execute([$newPlanId, $userId]);
+        User::updatePlan($userId, $newPlanId);
 
         $_SESSION['success'] = "Plan successfully updated to " . htmlspecialchars($targetPlan['name']) . "!";
         header('Location: /dashboard');
@@ -226,7 +227,27 @@ class BillingController {
                     if (($session['payment_status'] ?? '') === 'paid') {
                         $credits = (int)($session['metadata']['credits'] ?? 0);
                         if ($credits > 0) {
-                            UsageManager::addPurchasedAiCredits($userId, $credits);
+                            // Guard against duplicate execution if webhook already recorded this session
+                            if (!PaymentTransaction::existsByGatewayTxId($sessionId)) {
+                                UsageManager::addPurchasedAiCredits($userId, $credits);
+                                $amount = isset($session['amount_total']) ? round(((float)$session['amount_total']) / 100, 2) : 0.00;
+                                $currency = strtoupper((string)($session['currency'] ?? 'EUR'));
+
+                                PaymentTransaction::record([
+                                    'user_id'                => $userId,
+                                    'plan_id'                => null,
+                                    'transaction_type'       => 'ai_credits',
+                                    'description'            => "{$credits} AI Credits Top-Up",
+                                    'gateway'                => 'stripe',
+                                    'gateway_transaction_id' => $sessionId,
+                                    'amount'                 => $amount,
+                                    'currency'               => $currency,
+                                    'billing_cycle'          => 'one-time',
+                                    'credits_added'          => $credits,
+                                    'status'                 => 'paid'
+                                ]);
+                            }
+
                             $_SESSION['success'] = "Payment successful! {$credits} AI credits have been added to your account.";
                             header('Location: /ai-studio');
                             exit;
@@ -263,7 +284,7 @@ class BillingController {
         }
 
         $clientId = SystemSetting::get('paypal_client_id');
-        $clientSecret = SystemSetting::get('paypal_client_secret');
+        $clientSecret = SystemSetting::get('paypal_client_secret') ?: SystemSetting::get('paypal_secret');
         $mode = SystemSetting::get('paypal_mode', 'sandbox');
 
         if (empty($clientId) || empty($clientSecret)) {
@@ -337,7 +358,7 @@ class BillingController {
         }
 
         $clientId = SystemSetting::get('paypal_client_id');
-        $clientSecret = SystemSetting::get('paypal_client_secret');
+        $clientSecret = SystemSetting::get('paypal_client_secret') ?: SystemSetting::get('paypal_secret');
         $mode = SystemSetting::get('paypal_mode', 'sandbox');
 
         try {
@@ -345,7 +366,28 @@ class BillingController {
             $captureResult = $paypal->post("v2/checkout/orders/{$orderId}/capture", []);
 
             if (($captureResult['status'] ?? '') === 'COMPLETED') {
-                UsageManager::addPurchasedAiCredits($userId, $credits);
+                $captureInfo = $captureResult['purchase_units'][0]['payments']['captures'][0] ?? [];
+                $gatewayTxId = $captureInfo['id'] ?? $orderId;
+                $paidAmount = isset($captureInfo['amount']['value']) ? (float)$captureInfo['amount']['value'] : 0.00;
+                $currency = strtoupper((string)($captureInfo['amount']['currency_code'] ?? 'EUR'));
+
+                if (!PaymentTransaction::existsByGatewayTxId($gatewayTxId)) {
+                    UsageManager::addPurchasedAiCredits($userId, $credits);
+                    PaymentTransaction::record([
+                        'user_id'                => $userId,
+                        'plan_id'                => null,
+                        'transaction_type'       => 'ai_credits',
+                        'description'            => "{$credits} AI Credits Top-Up",
+                        'gateway'                => 'paypal',
+                        'gateway_transaction_id' => $gatewayTxId,
+                        'amount'                 => $paidAmount,
+                        'currency'               => $currency,
+                        'billing_cycle'          => 'one-time',
+                        'credits_added'          => $credits,
+                        'status'                 => 'paid'
+                    ]);
+                }
+
                 $_SESSION['success'] = "Payment successful! {$credits} AI credits have been added to your balance.";
             } else {
                 $_SESSION['error'] = "PayPal payment was not completed.";
@@ -374,5 +416,34 @@ class BillingController {
         $_SESSION['success'] = "Scheduled downgrade cancelled! Your active plan subscription will renew normally.";
         header('Location: /dashboard');
         exit;
+    }
+
+    /**
+     * Render printable payment receipt for the owner or an administrator
+     */
+    public function receipt($id): void {
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /login');
+            exit;
+        }
+
+        $txId = (int)$id;
+        $tx = PaymentTransaction::findById($txId);
+
+        if (!$tx) {
+            http_response_code(404);
+            die("Receipt not found.");
+        }
+
+        $currentUserId = (int)$_SESSION['user_id'];
+        $isAdmin = ($_SESSION['user_role'] ?? 'user') === 'admin';
+        $isOwnerWithAccess = ((int)$tx['user_id'] === $currentUserId && (int)$tx['receipt_sent_to_profile'] === 1);
+
+        if (!$isAdmin && !$isOwnerWithAccess) {
+            http_response_code(403);
+            die("403 - Forbidden: You do not have permission to view this receipt.");
+        }
+
+        require_once __DIR__ . '/../Views/billing/receipt.php';
     }
 }
