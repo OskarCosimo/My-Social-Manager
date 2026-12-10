@@ -19,6 +19,183 @@ if (php_sapi_name() !== 'cli' && !defined('INTERNAL_CRON_EXEC')) {
 date_default_timezone_set('UTC');
 
 /**
+ * Determine whether a YouTube video ID is a Short (true), regular/long video (false), or unknown (null)
+ */
+if (!function_exists('isYoutubeShortVideo')) {
+    function isYoutubeShortVideo(string $videoId, string $knownLink = ''): ?bool {
+        static $cache = [];
+
+        $videoId = trim($videoId);
+        if ($videoId === '') {
+            return null;
+        }
+
+        if (array_key_exists($videoId, $cache)) {
+            return $cache[$videoId];
+        }
+
+        // Fast path: RSS feed already uses /shorts/ in the alternate link for Shorts
+        if ($knownLink !== '' && stripos($knownLink, '/shorts/') !== false) {
+            $cache[$videoId] = true;
+            return true;
+        }
+
+        // Authoritative check: /shorts/{id} returns HTTP 200 for Shorts and redirects to /watch?v= for regular videos
+        $shortsUrl = "https://www.youtube.com/shorts/" . rawurlencode($videoId);
+        $headers = [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+            'Accept-Language: en-US,en;q=0.9',
+            'Cookie: SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg;'
+        ];
+
+        $ch = curl_init($shortsUrl);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_NOBODY, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $redirectUrl = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        curl_close($ch);
+
+        // Retry with lightweight ranged GET if HEAD is not allowed
+        if ($httpCode === 405) {
+            $chGet = curl_init($shortsUrl);
+            curl_setopt($chGet, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($chGet, CURLOPT_RANGE, '0-0');
+            curl_setopt($chGet, CURLOPT_FOLLOWLOCATION, false);
+            curl_setopt($chGet, CURLOPT_TIMEOUT, 6);
+            curl_setopt($chGet, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($chGet, CURLOPT_HTTPHEADER, $headers);
+            curl_exec($chGet);
+            $httpCode = (int)curl_getinfo($chGet, CURLINFO_HTTP_CODE);
+            $redirectUrl = (string)curl_getinfo($chGet, CURLINFO_REDIRECT_URL);
+            curl_close($chGet);
+        }
+
+        if ($httpCode === 200) {
+            $cache[$videoId] = true;
+            return true;
+        }
+
+        if (in_array($httpCode, [301, 302, 303, 307, 308], true) && $redirectUrl !== '') {
+            if (stripos($redirectUrl, '/watch') !== false) {
+                $cache[$videoId] = false;
+                return false;
+            }
+            if (stripos($redirectUrl, '/shorts/') !== false) {
+                $cache[$videoId] = true;
+                return true;
+            }
+        }
+
+        // Secondary fallback: inspect oEmbed dimensions if redirect check was inconclusive
+        $oembedUrl = "https://www.youtube.com/oembed?url=" . urlencode("https://www.youtube.com/watch?v={$videoId}") . "&format=json";
+        $chOe = curl_init($oembedUrl);
+        curl_setopt($chOe, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($chOe, CURLOPT_TIMEOUT, 5);
+        curl_setopt($chOe, CURLOPT_SSL_VERIFYPEER, false);
+        $oeRes = curl_exec($chOe);
+        curl_close($chOe);
+
+        if ($oeRes) {
+            $oeData = json_decode($oeRes, true);
+            if (isset($oeData['width'], $oeData['height']) && (int)$oeData['width'] > 0 && (int)$oeData['height'] > 0) {
+                $isShort = ((int)$oeData['height'] > (int)$oeData['width']);
+                $cache[$videoId] = $isShort;
+                return $isShort;
+            }
+        }
+
+        $cache[$videoId] = null;
+        return null;
+    }
+}
+
+/**
+ * Filter fetched YouTube items by requested content type ('all', 'shorts', 'videos')
+ */
+if (!function_exists('filterYoutubeItemsByContentType')) {
+    function filterYoutubeItemsByContentType(array $items, string $contentType): array {
+        if ($contentType === 'all' || empty($items)) {
+            return $items;
+        }
+
+        $filtered = [];
+        foreach ($items as $item) {
+            $vId = (string)($item['remote_id'] ?? '');
+            $link = (string)($item['link'] ?? '');
+
+            if ($vId === '' && preg_match('/(?:v=|\/shorts\/)([a-zA-Z0-9_-]{11})/', $link, $m)) {
+                $vId = $m[1];
+            }
+
+            $isShort = isYoutubeShortVideo($vId, $link);
+
+            if ($contentType === 'shorts' && $isShort === true) {
+                $filtered[] = $item;
+            } elseif ($contentType === 'videos' && $isShort === false) {
+                $filtered[] = $item;
+            }
+        }
+
+        return array_values($filtered);
+    }
+}
+
+/**
+ * Parse entries from YouTube Atom XML RSS feed
+ */
+if (!function_exists('parseYoutubeRssItems')) {
+    function parseYoutubeRssItems(string $xmlData): array {
+        $xml = @simplexml_load_string($xmlData);
+        if (!$xml || !isset($xml->entry)) {
+            return [];
+        }
+
+        $rssItems = [];
+        foreach ($xml->entry as $entry) {
+            $title = trim((string)$entry->title);
+            $remoteId = (string)($entry->children('yt', true)->videoId ?? '');
+            if (empty($remoteId)) {
+                $remoteId = (string)$entry->id;
+            }
+
+            $link = '';
+            foreach ($entry->link as $l) {
+                if ((string)$l['rel'] === 'alternate') {
+                    $link = (string)$l['href'];
+                    break;
+                }
+            }
+            if (empty($link) && isset($entry->link['href'])) {
+                $link = (string)$entry->link['href'];
+            }
+            if (empty($link) && !empty($remoteId)) {
+                $link = 'https://www.youtube.com/watch?v=' . $remoteId;
+            }
+
+            // Prefer <published> over <updated> so metadata edits do not re-trigger old videos
+            $pubRaw = trim((string)($entry->published ?? ($entry->updated ?? '')));
+            $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
+
+            if (!empty($title) && !empty($link)) {
+                $rssItems[] = [
+                    'remote_id'    => $remoteId,
+                    'title'        => $title,
+                    'link'         => $link,
+                    'published_at' => ($pubTs !== false) ? (int)$pubTs : null
+                ];
+            }
+        }
+
+        return $rssItems;
+    }
+}
+
+/**
  * Safe fetch for official YouTube RSS feed (Tier 1)
  */
 if (!function_exists('fetchSafeYoutubeFeed')) {
@@ -49,7 +226,7 @@ if (!function_exists('fetchSafeYoutubeFeed')) {
  * Direct channel parser (Tier 3 fallback when official RSS is 404 or down)
  */
 if (!function_exists('fetchYoutubeVideosDirect')) {
-    function fetchYoutubeVideosDirect(string $channelIdentifier, string $sourceTitle = '', ?string $playlistId = null): array {
+    function fetchYoutubeVideosDirect(string $channelIdentifier, string $sourceTitle = '', ?string $playlistId = null, string $contentType = 'all'): array {
         // If specific playlist is requested, fetch directly from playlist URL
         if (!empty($playlistId)) {
             $url = "https://www.youtube.com/playlist?list=" . urlencode($playlistId);
@@ -62,9 +239,18 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
                 }
             }
 
-            $url = str_starts_with($target, 'UC')
+            $baseUrl = str_starts_with($target, 'UC')
                 ? "https://www.youtube.com/channel/{$target}"
                 : (str_starts_with($target, '@') ? "https://www.youtube.com/{$target}" : "https://www.youtube.com/@" . ltrim($target, '/'));
+
+            // Target dedicated channel tab when filtering by Shorts or Long Videos
+            if ($contentType === 'shorts') {
+                $url = $baseUrl . '/shorts';
+            } elseif ($contentType === 'videos') {
+                $url = $baseUrl . '/videos';
+            } else {
+                $url = $baseUrl;
+            }
         }
 
         $ch = curl_init($url);
@@ -88,21 +274,37 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
         }
 
         preg_match_all('/"videoId":"([a-zA-Z0-9_-]{11})"/i', $html, $matches);
-        $videoIds = array_unique($matches[1] ?? []);
+        $videoIds = array_values(array_unique($matches[1] ?? []));
 
         if (empty($videoIds)) {
             return [];
         }
 
         $items = [];
-        $recentIds = array_slice($videoIds, 0, 15);
+        $candidateIds = array_slice($videoIds, 0, 30);
 
-        foreach ($recentIds as $vId) {
-            $videoUrl = "https://www.youtube.com/watch?v={$vId}";
+        foreach ($candidateIds as $vId) {
+            if (count($items) >= 15) {
+                break;
+            }
+
+            if ($contentType !== 'all') {
+                $isShort = isYoutubeShortVideo($vId);
+                if ($contentType === 'shorts' && $isShort !== true) {
+                    continue;
+                }
+                if ($contentType === 'videos' && $isShort !== false) {
+                    continue;
+                }
+            }
+
+            $videoUrl = ($contentType === 'shorts')
+                ? "https://www.youtube.com/shorts/{$vId}"
+                : "https://www.youtube.com/watch?v={$vId}";
             $title = "YouTube Video";
 
             // Get exact video title via official public oEmbed
-            $oembedUrl = "https://www.youtube.com/oembed?url=" . urlencode($videoUrl) . "&format=json";
+            $oembedUrl = "https://www.youtube.com/oembed?url=" . urlencode("https://www.youtube.com/watch?v={$vId}") . "&format=json";
             $chOe = curl_init($oembedUrl);
             curl_setopt($chOe, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($chOe, CURLOPT_TIMEOUT, 5);
@@ -188,11 +390,57 @@ if (!function_exists('resolveYoutubeChannelIdWorker')) {
 }
 
 /**
+ * Helper to fetch YouTube playlist items via Google OAuth Data API v3
+ */
+if (!function_exists('fetchYoutubeApiPlaylistItems')) {
+    function fetchYoutubeApiPlaylistItems(string $playlistId, string $accessToken): array {
+        $apiUrl = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=" . urlencode($playlistId) . "&maxResults=15";
+
+        $ch = curl_init($apiUrl);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}", "Accept: application/json"]);
+        $apiRaw = curl_exec($ch);
+        $apiCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $apiData = json_decode((string)$apiRaw, true) ?? [];
+        if ($apiCode !== 200 || empty($apiData['items'])) {
+            return [];
+        }
+
+        $apiItems = [];
+        foreach ($apiData['items'] as $item) {
+            $vId = $item['snippet']['resourceId']['videoId'] ?? '';
+            $title = $item['snippet']['title'] ?? '';
+            $pubRaw = trim((string)($item['snippet']['publishedAt'] ?? ''));
+            $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
+
+            if (!empty($vId)) {
+                $apiItems[] = [
+                    'remote_id'    => $vId,
+                    'title'        => trim($title),
+                    'link'         => "https://www.youtube.com/watch?v={$vId}",
+                    'published_at' => ($pubTs !== false) ? (int)$pubTs : null
+                ];
+            }
+        }
+
+        return $apiItems;
+    }
+}
+
+/**
  * Master Hybrid Fetcher for YouTube (Tier 1: RSS -> Tier 2: OAuth API -> Tier 3: Direct Scraper)
  */
 if (!function_exists('fetchYoutubeHybrid')) {
     function fetchYoutubeHybrid(array $auto, PDO $db): array {
         $playlistId = !empty($auto['filter_playlist_id']) ? trim($auto['filter_playlist_id']) : null;
+        $contentType = (string)($auto['youtube_content_type'] ?? 'all');
+        if (!in_array($contentType, ['all', 'shorts', 'videos'], true)) {
+            $contentType = 'all';
+        }
+
         $channelId = $auto['source_identifier'];
 
         if (empty($channelId) && !empty($auto['source_platform_user_id'])) {
@@ -214,60 +462,42 @@ if (!function_exists('fetchYoutubeHybrid')) {
         }
 
         // --- TIER 1: Official RSS Feed (Supports both channel_id and playlist_id) ---
+        $httpCode = 0;
+        $rssItems = [];
+
         if (!empty($playlistId)) {
             $feedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=" . urlencode($playlistId);
+            $xmlData = fetchSafeYoutubeFeed($feedUrl, $httpCode);
+            if ($httpCode === 200 && !empty($xmlData)) {
+                $rssItems = filterYoutubeItemsByContentType(parseYoutubeRssItems($xmlData), $contentType);
+            }
         } else {
-            $feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=" . urlencode($channelId);
-        }
-
-        $httpCode = 0;
-        $xmlData = fetchSafeYoutubeFeed($feedUrl, $httpCode);
-
-        if ($httpCode === 200 && !empty($xmlData)) {
-            $xml = @simplexml_load_string($xmlData);
-            if ($xml && isset($xml->entry)) {
-                $rssItems = [];
-                foreach ($xml->entry as $entry) {
-                    $title = trim((string)$entry->title);
-                    $remoteId = (string)($entry->children('yt', true)->videoId ?? '');
-                    if (empty($remoteId)) {
-                        $remoteId = (string)$entry->id;
-                    }
-
-                    $link = '';
-                    foreach ($entry->link as $l) {
-                        if ((string)$l['rel'] === 'alternate') {
-                            $link = (string)$l['href'];
-                            break;
-                        }
-                    }
-                    if (empty($link) && isset($entry->link['href'])) {
-                        $link = (string)$entry->link['href'];
-                    }
-                    if (empty($link) && !empty($remoteId)) {
-                        $link = 'https://www.youtube.com/watch?v=' . $remoteId;
-                    }
-
-                    // Prefer <published> over <updated> so metadata edits do not re-trigger old videos
-                    $pubRaw = trim((string)($entry->published ?? ($entry->updated ?? '')));
-                    $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
-
-                    if (!empty($title) && !empty($link)) {
-                        $rssItems[] = [
-                            'remote_id'    => $remoteId,
-                            'title'        => $title, 
-                            'link'         => $link,
-                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
-                        ];
-                    }
-                }
-
-                if (!empty($rssItems)) {
-                    $sourceTypeLabel = !empty($playlistId) ? "playlist [{$playlistId}]" : "channel";
-                    echo "   * [TIER 1 - RSS] Successfully fetched " . count($rssItems) . " videos via official feed ({$sourceTypeLabel}).\n";
-                    return $rssItems;
+            // When filtering by Shorts or Long Videos, try YouTube's dedicated UUSH / UULF playlist RSS first
+            if ($contentType !== 'all' && !empty($channelId) && str_starts_with($channelId, 'UC')) {
+                $sysPrefix = ($contentType === 'shorts') ? 'UUSH' : 'UULF';
+                $sysPlaylistId = $sysPrefix . substr($channelId, 2);
+                $sysFeedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=" . urlencode($sysPlaylistId);
+                $sysHttpCode = 0;
+                $sysXmlData = fetchSafeYoutubeFeed($sysFeedUrl, $sysHttpCode);
+                if ($sysHttpCode === 200 && !empty($sysXmlData)) {
+                    $rssItems = filterYoutubeItemsByContentType(parseYoutubeRssItems($sysXmlData), $contentType);
                 }
             }
+
+            // Fallback to main channel RSS feed and filter items individually
+            if (empty($rssItems) && !empty($channelId)) {
+                $feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=" . urlencode($channelId);
+                $xmlData = fetchSafeYoutubeFeed($feedUrl, $httpCode);
+                if ($httpCode === 200 && !empty($xmlData)) {
+                    $rssItems = filterYoutubeItemsByContentType(parseYoutubeRssItems($xmlData), $contentType);
+                }
+            }
+        }
+
+        if (!empty($rssItems)) {
+            $sourceTypeLabel = !empty($playlistId) ? "playlist [{$playlistId}]" : "channel";
+            echo "   * [TIER 1 - RSS] Successfully fetched " . count($rssItems) . " videos via official feed ({$sourceTypeLabel}, filter: {$contentType}).\n";
+            return $rssItems;
         }
 
         // --- TIER 2: Official Google Data API (For connected OAuth accounts) ---
@@ -276,46 +506,42 @@ if (!function_exists('fetchYoutubeHybrid')) {
             $accessToken = is_array($tokenData) ? ($tokenData['token'] ?? '') : $auto['source_access_token'];
 
             if (!empty($accessToken)) {
-                $targetPlaylist = !empty($playlistId) ? $playlistId : ('UU' . substr($channelId, 2));
-                $apiUrl = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=" . urlencode($targetPlaylist) . "&maxResults=15";
-                
-                $ch = curl_init($apiUrl);
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-                curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}", "Accept: application/json"]);
-                $apiRaw = curl_exec($ch);
-                $apiCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
+                $apiItems = [];
 
-                $apiData = json_decode($apiRaw, true) ?? [];
-                if ($apiCode === 200 && !empty($apiData['items'])) {
-                    $apiItems = [];
-                    foreach ($apiData['items'] as $item) {
-                        $vId = $item['snippet']['resourceId']['videoId'] ?? '';
-                        $title = $item['snippet']['title'] ?? '';
-                        $pubRaw = trim((string)($item['snippet']['publishedAt'] ?? ''));
-                        $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
+                if (!empty($playlistId)) {
+                    $apiItems = filterYoutubeItemsByContentType(
+                        fetchYoutubeApiPlaylistItems($playlistId, $accessToken),
+                        $contentType
+                    );
+                } else {
+                    // Try dedicated UUSH / UULF playlists via Data API v3 first when filtering
+                    if ($contentType !== 'all' && !empty($channelId) && str_starts_with($channelId, 'UC')) {
+                        $sysPrefix = ($contentType === 'shorts') ? 'UUSH' : 'UULF';
+                        $apiItems = filterYoutubeItemsByContentType(
+                            fetchYoutubeApiPlaylistItems($sysPrefix . substr($channelId, 2), $accessToken),
+                            $contentType
+                        );
+                    }
 
-                        if (!empty($vId)) {
-                            $apiItems[] = [
-                                'remote_id'    => $vId,
-                                'title'        => trim($title),
-                                'link'         => "https://www.youtube.com/watch?v={$vId}",
-                                'published_at' => ($pubTs !== false) ? (int)$pubTs : null
-                            ];
-                        }
+                    // Fallback to full channel uploads playlist (UU...) with per-item filtering
+                    if (empty($apiItems) && !empty($channelId)) {
+                        $apiItems = filterYoutubeItemsByContentType(
+                            fetchYoutubeApiPlaylistItems('UU' . substr($channelId, 2), $accessToken),
+                            $contentType
+                        );
                     }
-                    if (!empty($apiItems)) {
-                        echo "   * [TIER 2 - API] Successfully fetched " . count($apiItems) . " videos via Google OAuth API.\n";
-                        return $apiItems;
-                    }
+                }
+
+                if (!empty($apiItems)) {
+                    echo "   * [TIER 2 - API] Successfully fetched " . count($apiItems) . " videos via Google OAuth API (filter: {$contentType}).\n";
+                    return $apiItems;
                 }
             }
         }
 
-        // --- TIER 3: Direct Web Scraper Fallback (Only when RSS is 404 or down) ---
-        echo "   * [TIER 3 - FALLBACK] Official RSS returned {$httpCode}. Falling back to direct page parsing...\n";
-        $directItems = fetchYoutubeVideosDirect($channelId ?? '', $auto['source_title'] ?? '', $playlistId);
+        // --- TIER 3: Direct Web Scraper Fallback (When RSS/API fail or yield no matching content) ---
+        echo "   * [TIER 3 - FALLBACK] Official RSS returned {$httpCode} or no matching items. Falling back to direct page parsing (filter: {$contentType})...\n";
+        $directItems = fetchYoutubeVideosDirect($channelId ?? '', $auto['source_title'] ?? '', $playlistId, $contentType);
         echo "   * [TIER 3 - FALLBACK] Retrieved " . count($directItems) . " videos directly.\n";
 
         return $directItems;
