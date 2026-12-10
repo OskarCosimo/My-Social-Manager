@@ -117,9 +117,10 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
             }
 
             $items[] = [
-                'remote_id' => $vId,
-                'title'     => trim($title),
-                'link'      => $videoUrl
+                'remote_id'    => $vId,
+                'title'        => trim($title),
+                'link'         => $videoUrl,
+                'published_at' => null
             ];
         }
 
@@ -247,11 +248,16 @@ if (!function_exists('fetchYoutubeHybrid')) {
                         $link = 'https://www.youtube.com/watch?v=' . $remoteId;
                     }
 
+                    // Prefer <published> over <updated> so metadata edits do not re-trigger old videos
+                    $pubRaw = trim((string)($entry->published ?? ($entry->updated ?? '')));
+                    $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
+
                     if (!empty($title) && !empty($link)) {
                         $rssItems[] = [
-                            'remote_id' => $remoteId,
-                            'title'     => $title, 
-                            'link'      => $link
+                            'remote_id'    => $remoteId,
+                            'title'        => $title, 
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -287,11 +293,15 @@ if (!function_exists('fetchYoutubeHybrid')) {
                     foreach ($apiData['items'] as $item) {
                         $vId = $item['snippet']['resourceId']['videoId'] ?? '';
                         $title = $item['snippet']['title'] ?? '';
+                        $pubRaw = trim((string)($item['snippet']['publishedAt'] ?? ''));
+                        $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
+
                         if (!empty($vId)) {
                             $apiItems[] = [
-                                'remote_id' => $vId,
-                                'title'     => trim($title),
-                                'link'      => "https://www.youtube.com/watch?v={$vId}"
+                                'remote_id'    => $vId,
+                                'title'        => trim($title),
+                                'link'         => "https://www.youtube.com/watch?v={$vId}",
+                                'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                             ];
                         }
                     }
@@ -357,6 +367,27 @@ foreach ($automations as $auto) {
         continue;
     }
 
+    $onlyNewItems        = !empty($auto['only_new_items']);
+    $randomRepostEnabled = !empty($auto['random_repost_enabled']);
+    $randomRepostLimit   = max(10, (int)($auto['random_repost_limit'] ?? 10));
+
+    // Determine fixed baseline cutoff for "only new items" (separate from last_checked)
+    $onlyNewCutoffTs = 0;
+    if ($onlyNewItems) {
+        if (!empty($auto['only_new_after'])) {
+            $onlyNewCutoffTs = (int)strtotime($auto['only_new_after'] . ' UTC');
+        } elseif (!empty($auto['last_checked'])) {
+            // Migrate legacy automation once so future checks do not keep shifting the cutoff
+            ChannelAutomation::setOnlyNewAfter((int)$auto['id'], $auto['last_checked']);
+            $onlyNewCutoffTs = (int)strtotime($auto['last_checked'] . ' UTC');
+        } else {
+            echo " - 'Only new items' active on first check. Skipping initial sync and initializing cutoff timestamp.\n";
+            ChannelAutomation::setOnlyNewAfter((int)$auto['id'], gmdate('Y-m-d H:i:s'));
+            ChannelAutomation::updateLastChecked($auto['id']);
+            continue;
+        }
+    }
+
     $items = [];
 
     // 1. YouTube Source using 3-Tier Resilient Hybrid Engine
@@ -379,11 +410,13 @@ foreach ($automations as $auto) {
             foreach ($res['data'] as $post) {
                 $msg = trim($post['message'] ?? '');
                 $link = $post['permalink_url'] ?? '';
+                $pubTs = !empty($post['created_time']) ? strtotime((string)$post['created_time']) : false;
                 if (!empty($link)) {
                     $items[] = [
-                        'remote_id' => (string)($post['id'] ?? ''),
-                        'title'     => !empty($msg) ? mb_substr($msg, 0, 100) . '...' : 'New Facebook Post',
-                        'link'      => $link
+                        'remote_id'    => (string)($post['id'] ?? ''),
+                        'title'        => !empty($msg) ? mb_substr($msg, 0, 100) . '...' : 'New Facebook Post',
+                        'link'         => $link,
+                        'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                     ];
                 }
             }
@@ -406,11 +439,13 @@ foreach ($automations as $auto) {
                 foreach ($res['data'] as $media) {
                     $caption = trim($media['caption'] ?? '');
                     $link = $media['permalink'] ?? '';
+                    $pubTs = !empty($media['timestamp']) ? strtotime((string)$media['timestamp']) : false;
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($media['id'] ?? ''),
-                            'title'     => !empty($caption) ? mb_substr($caption, 0, 100) . '...' : 'New Instagram Post',
-                            'link'      => $link
+                            'remote_id'    => (string)($media['id'] ?? ''),
+                            'title'        => !empty($caption) ? mb_substr($caption, 0, 100) . '...' : 'New Instagram Post',
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -437,12 +472,16 @@ foreach ($automations as $auto) {
                 foreach ($liRes['elements'] as $element) {
                     $commentary = trim($element['commentary'] ?? '');
                     $postId = $element['id'] ?? '';
+                    $rawMs = $element['publishedAt'] ?? ($element['createdAt'] ?? null);
+                    $pubTs = is_numeric($rawMs) ? (int)floor(((float)$rawMs) / 1000) : false;
+
                     if (!empty($postId)) {
                         $link = "https://www.linkedin.com/feed/update/" . urlencode($postId);
                         $items[] = [
-                            'remote_id' => (string)$postId,
-                            'title'     => !empty($commentary) ? mb_substr($commentary, 0, 100) . '...' : 'New LinkedIn Post',
-                            'link'      => $link
+                            'remote_id'    => (string)$postId,
+                            'title'        => !empty($commentary) ? mb_substr($commentary, 0, 100) . '...' : 'New LinkedIn Post',
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false && $pubTs > 0) ? $pubTs : null
                         ];
                     }
                 }
@@ -474,11 +513,16 @@ foreach ($automations as $auto) {
                 foreach ($tumblrRes['response']['posts'] as $post) {
                     $link = $post['post_url'] ?? ($post['short_url'] ?? '');
                     $summary = trim($post['summary'] ?? ($post['slug'] ?? 'New Tumblr Post'));
+                    $pubTs = !empty($post['timestamp'])
+                        ? (int)$post['timestamp']
+                        : (!empty($post['date']) ? strtotime((string)$post['date']) : false);
+
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($post['id'] ?? ''),
-                            'title'     => mb_substr($summary, 0, 100),
-                            'link'      => $link
+                            'remote_id'    => (string)($post['id'] ?? ''),
+                            'title'        => mb_substr($summary, 0, 100),
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false && $pubTs > 0) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -511,11 +555,16 @@ foreach ($automations as $auto) {
                     $link = $post['link'] ?? '';
                     $titleRendered = $post['title']['rendered'] ?? 'New WordPress Post';
                     $cleanTitle = trim(html_entity_decode(strip_tags($titleRendered), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    $pubTs = !empty($post['date_gmt'])
+                        ? strtotime((string)$post['date_gmt'] . ' UTC')
+                        : (!empty($post['date']) ? strtotime((string)$post['date']) : false);
+
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($post['id'] ?? ''),
-                            'title'     => mb_substr($cleanTitle, 0, 100),
-                            'link'      => $link
+                            'remote_id'    => (string)($post['id'] ?? ''),
+                            'title'        => mb_substr($cleanTitle, 0, 100),
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -547,11 +596,15 @@ foreach ($automations as $auto) {
                 foreach ($twitchRes['data'] as $video) {
                     $link = $video['url'] ?? '';
                     $title = trim($video['title'] ?? 'New Twitch Video');
+                    $pubRaw = $video['published_at'] ?? ($video['created_at'] ?? '');
+                    $pubTs = !empty($pubRaw) ? strtotime((string)$pubRaw) : false;
+
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($video['id'] ?? ''),
-                            'title'     => mb_substr($title, 0, 100),
-                            'link'      => $link
+                            'remote_id'    => (string)($video['id'] ?? ''),
+                            'title'        => mb_substr($title, 0, 100),
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -577,12 +630,15 @@ foreach ($automations as $auto) {
                         $link = trim((string)$itemNode->link);
                         $guid = trim((string)($itemNode->guid ?? ''));
                         $remoteId = !empty($guid) ? $guid : $link;
+                        $pubRaw = trim((string)($itemNode->pubDate ?? ''));
+                        $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
 
                         if (!empty($title) && !empty($link)) {
                             $items[] = [
-                                'remote_id' => $remoteId,
-                                'title'     => mb_substr($title, 0, 100),
-                                'link'      => $link
+                                'remote_id'    => $remoteId,
+                                'title'        => mb_substr($title, 0, 100),
+                                'link'         => $link,
+                                'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                             ];
                         }
                     }
@@ -632,12 +688,15 @@ foreach ($automations as $auto) {
                         }
                         $guid = trim((string)($itemNode->guid ?? ($itemNode->id ?? '')));
                         $remoteId = !empty($guid) ? $guid : $link;
+                        $pubRaw = trim((string)($itemNode->pubDate ?? ($itemNode->published ?? ($itemNode->updated ?? ''))));
+                        $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
 
                         if (!empty($title) && !empty($link)) {
                             $items[] = [
-                                'remote_id' => $remoteId,
-                                'title'     => mb_substr($title, 0, 100),
-                                'link'      => $link
+                                'remote_id'    => $remoteId,
+                                'title'        => mb_substr($title, 0, 100),
+                                'link'         => $link,
+                                'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                             ];
                         }
                     }
@@ -663,11 +722,14 @@ foreach ($automations as $auto) {
                 foreach ($res['data'] as $thread) {
                     $text = trim($thread['text'] ?? '');
                     $link = $thread['permalink'] ?? '';
+                    $pubTs = !empty($thread['timestamp']) ? strtotime((string)$thread['timestamp']) : false;
+
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($thread['id'] ?? ''),
-                            'title'     => !empty($text) ? mb_substr($text, 0, 100) . '...' : 'New Thread',
-                            'link'      => $link
+                            'remote_id'    => (string)($thread['id'] ?? ''),
+                            'title'        => !empty($text) ? mb_substr($text, 0, 100) . '...' : 'New Thread',
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -692,11 +754,15 @@ foreach ($automations as $auto) {
                 foreach ($res as $article) {
                     $link = $article['url'] ?? ($article['canonical_url'] ?? '');
                     $title = trim($article['title'] ?? 'New Dev.to Article');
+                    $pubRaw = $article['published_at'] ?? ($article['published_timestamp'] ?? '');
+                    $pubTs = !empty($pubRaw) ? strtotime((string)$pubRaw) : false;
+
                     if (!empty($link)) {
                         $items[] = [
-                            'remote_id' => (string)($article['id'] ?? ''),
-                            'title'     => mb_substr($title, 0, 100),
-                            'link'      => $link
+                            'remote_id'    => (string)($article['id'] ?? ''),
+                            'title'        => mb_substr($title, 0, 100),
+                            'link'         => $link,
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
                     }
                 }
@@ -706,6 +772,7 @@ foreach ($automations as $auto) {
 
     if (empty($items)) {
         echo " - No items found for source.\n\n";
+        ChannelAutomation::updateLastChecked($auto['id']);
         continue;
     }
 
@@ -738,10 +805,27 @@ foreach ($automations as $auto) {
         continue;
     }
 
-    $onlyNewItems        = !empty($auto['only_new_items']);
-    $randomRepostEnabled = !empty($auto['random_repost_enabled']);
-    $randomRepostLimit   = max(10, (int)($auto['random_repost_limit'] ?? 10));
-    $isFirstCheck        = empty($auto['last_checked']);
+    // ==========================================
+    // ONLY NEW ITEMS CUTOFF FILTERING
+    // ==========================================
+    if ($onlyNewItems && $onlyNewCutoffTs > 0) {
+        $items = array_values(array_filter($items, function($item) use ($onlyNewCutoffTs) {
+            $itemPubDate = $item['published_at'] ?? null;
+            // Require a valid publication timestamp strictly newer than the fixed cutoff
+            if (empty($itemPubDate) || (int)$itemPubDate <= $onlyNewCutoffTs) {
+                return false;
+            }
+            return true;
+        }));
+
+        echo "   * [ONLY NEW] Retained " . count($items) . " items published after " . gmdate('Y-m-d H:i:s', $onlyNewCutoffTs) . " UTC.\n";
+
+        if (empty($items)) {
+            echo " - No new items published after cutoff.\n\n";
+            ChannelAutomation::updateLastChecked($auto['id']);
+            continue;
+        }
+    }
 
     // Optional AI captioning configuration
     $aiEnabled     = !empty($auto['ai_enabled']);
@@ -749,12 +833,6 @@ foreach ($automations as $auto) {
     $aiDetailLevel = (string)($auto['ai_detail_level'] ?? 'medium');
     $aiMaxTokens   = (int)($auto['ai_max_tokens'] ?? 350);
     $aiMaxChars    = max(0, (int)($auto['ai_max_chars'] ?? 0));
-
-    if ($onlyNewItems && $isFirstCheck) {
-        echo " - 'Only new items' active on first check. Skipping initial sync.\n";
-        ChannelAutomation::updateLastChecked($auto['id']);
-        continue;
-    }
 
     $itemsToProcess = $items;
     if ($randomRepostEnabled && !empty($items)) {
