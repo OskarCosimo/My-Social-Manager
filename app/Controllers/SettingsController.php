@@ -4,6 +4,9 @@ require_once __DIR__ . '/../Core/Config.php';
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Core/TwoFactor.php';
 require_once __DIR__ . '/../Models/User.php';
+require_once __DIR__ . '/../Models/Plan.php';
+require_once __DIR__ . '/../Models/UsageManager.php';
+require_once __DIR__ . '/../Models/PaymentTransaction.php';
 
 class SettingsController {
 
@@ -35,6 +38,11 @@ class SettingsController {
         // Fetch current preferences from session or fallback to user model / defaults
         $currentLang = $_SESSION['app_language'] ?? ($user['language'] ?? Config::DEFAULT_LANG);
         $userTz = $_SESSION['user_timezone'] ?? ($user['timezone'] ?? 'UTC');
+
+        // Fetch user's current subscription details and visible payment receipts
+        $userPlan = Plan::getByUserId($userId);
+        $userLimits = UsageManager::getUserLimits($userId);
+        $userReceipts = PaymentTransaction::getByUserId($userId, true);
 
         require_once __DIR__ . '/../Views/settings/index.php';
     }
