@@ -222,6 +222,52 @@ try {
         }
     }
 
+    // v.1.0.6
+    // Migration: Create payment_transactions table for paying users tracking & receipts, plus missing user/plan columns
+    if (migration_table_exists($pdo, 'users') && !migration_column_exists($pdo, 'users', 'extra_ai_credits')) {
+        $pdo->exec("ALTER TABLE `users` ADD COLUMN `extra_ai_credits` INT NOT NULL DEFAULT 0 AFTER `ai_credits_used`");
+    }
+
+    if (migration_table_exists($pdo, 'plans')) {
+        if (!migration_column_exists($pdo, 'plans', 'ai_credits_period')) {
+            $pdo->exec("ALTER TABLE `plans` ADD COLUMN `ai_credits_period` VARCHAR(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'monthly' AFTER `ai_credits_month`");
+        }
+        // Ensure lifetime billing_cycle is supported in plans enum
+        $pdo->exec("ALTER TABLE `plans` MODIFY COLUMN `billing_cycle` ENUM('monthly','yearly','lifetime') COLLATE utf8mb4_bin DEFAULT 'monthly'");
+    }
+
+    if (!migration_table_exists($pdo, 'payment_transactions')) {
+        $pdo->exec("
+            CREATE TABLE `payment_transactions` (
+              `id` int NOT NULL AUTO_INCREMENT,
+              `user_id` int NOT NULL,
+              `plan_id` int DEFAULT NULL,
+              `transaction_type` enum('subscription','ai_credits','manual') COLLATE utf8mb4_bin NOT NULL DEFAULT 'subscription',
+              `description` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+              `gateway` varchar(50) COLLATE utf8mb4_bin NOT NULL DEFAULT 'stripe',
+              `gateway_transaction_id` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
+              `amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+              `currency` varchar(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'EUR',
+              `billing_cycle` varchar(50) COLLATE utf8mb4_bin DEFAULT NULL,
+              `credits_added` int NOT NULL DEFAULT '0',
+              `period_start` datetime DEFAULT NULL,
+              `period_end` datetime DEFAULT NULL,
+              `status` varchar(30) COLLATE utf8mb4_bin NOT NULL DEFAULT 'paid',
+              `receipt_number` varchar(64) COLLATE utf8mb4_bin NOT NULL,
+              `receipt_sent_to_profile` tinyint(1) NOT NULL DEFAULT '1',
+              `receipt_emailed_at` datetime DEFAULT NULL,
+              `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `idx_receipt_number` (`receipt_number`),
+              KEY `idx_pt_user_id` (`user_id`),
+              KEY `idx_pt_gateway_tx` (`gateway_transaction_id`),
+              KEY `idx_pt_plan_id` (`plan_id`),
+              CONSTRAINT `fk_pt_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_pt_plan` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`id`) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+        ");
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
