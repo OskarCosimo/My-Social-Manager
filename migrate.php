@@ -268,6 +268,14 @@ try {
         ");
     }
 
+    // v.1.0.7
+    // Migration: Add YouTube content type filter (all, videos, shorts) to channel_automations
+    if (migration_table_exists($pdo, 'channel_automations')) {
+        if (!migration_column_exists($pdo, 'channel_automations', 'youtube_content_type')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `youtube_content_type` VARCHAR(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'all' AFTER `filter_playlist_id`");
+        }
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
