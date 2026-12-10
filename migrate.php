@@ -1,5 +1,4 @@
-<?php
-// migrate.php
+<?php // migrate.php
 // Safe incremental database migration script executed during updates
 
 $rootDir = __DIR__;
@@ -205,6 +204,21 @@ try {
         }
         if (!migration_column_exists($pdo, 'social_accounts', 'platform_settings')) {
             $pdo->exec("ALTER TABLE `social_accounts` ADD COLUMN `platform_settings` TEXT COLLATE utf8mb4_bin NULL AFTER `default_media`");
+        }
+    }
+
+    // v.1.0.5
+    // Migration: Decouple only_new_items cutoff timestamp (only_new_after) from cron last_checked timestamp on channel_automations
+    if (migration_table_exists($pdo, 'channel_automations')) {
+        if (!migration_column_exists($pdo, 'channel_automations', 'only_new_after')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `only_new_after` DATETIME DEFAULT NULL AFTER `only_new_items`");
+
+            // Backfill existing automations with only_new_items enabled so their current watermark is preserved without re-posting archives
+            $pdo->exec("
+                UPDATE `channel_automations` 
+                SET `only_new_after` = COALESCE(`last_checked`, UTC_TIMESTAMP()) 
+                WHERE `only_new_items` = 1 AND `only_new_after` IS NULL
+            ");
         }
     }
 
