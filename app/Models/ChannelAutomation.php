@@ -6,7 +6,7 @@ require_once __DIR__ . '/../Core/Database.php';
 class ChannelAutomation {
 
     /**
-     * Ensure database schema has AI caption and only_new_after columns on channel_automations table
+     * Ensure database schema has AI caption, only_new_after, and youtube_content_type columns on channel_automations table
      */
     private static function ensureAiColumns(): void {
         static $checked = false;
@@ -19,7 +19,8 @@ class ChannelAutomation {
             "ALTER TABLE channel_automations ADD COLUMN ai_detail_level VARCHAR(20) NOT NULL DEFAULT 'medium'",
             "ALTER TABLE channel_automations ADD COLUMN ai_max_tokens INT NOT NULL DEFAULT 350",
             "ALTER TABLE channel_automations ADD COLUMN ai_max_chars INT NOT NULL DEFAULT 0",
-            "ALTER TABLE channel_automations ADD COLUMN only_new_after DATETIME NULL"
+            "ALTER TABLE channel_automations ADD COLUMN only_new_after DATETIME NULL",
+            "ALTER TABLE channel_automations ADD COLUMN youtube_content_type VARCHAR(20) NOT NULL DEFAULT 'all'"
         ];
 
         foreach ($columns as $sql) {
@@ -34,7 +35,7 @@ class ChannelAutomation {
     }
 
     /**
-     * Add a new channel automation rule with optional AI caption settings
+     * Add a new channel automation rule with optional AI caption settings and YouTube content type filter
      */
     public static function add(
         int $userId,
@@ -53,10 +54,15 @@ class ChannelAutomation {
         ?string $aiPrompt = null,
         string $aiDetailLevel = 'medium',
         int $aiMaxTokens = 350,
-        int $aiMaxChars = 0
+        int $aiMaxChars = 0,
+        string $youtubeContentType = 'all'
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
+
+        if (!in_array($youtubeContentType, ['all', 'shorts', 'videos'], true)) {
+            $youtubeContentType = 'all';
+        }
 
         // Baseline UTC timestamp for "only new items" (kept separate from last_checked)
         $onlyNewAfter = ($onlyNewItems === 1) ? gmdate('Y-m-d H:i:s') : null;
@@ -76,12 +82,13 @@ class ChannelAutomation {
                 random_repost_limit,
                 filter_keywords,
                 filter_playlist_id,
+                youtube_content_type,
                 ai_enabled,
                 ai_prompt,
                 ai_detail_level,
                 ai_max_tokens,
                 ai_max_chars
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         return $stmt->execute([
@@ -98,6 +105,7 @@ class ChannelAutomation {
             $randomRepostLimit,
             $filterKeywords,
             $filterPlaylistId,
+            $youtubeContentType,
             $aiEnabled,
             $aiPrompt,
             $aiDetailLevel,
@@ -123,10 +131,15 @@ class ChannelAutomation {
         ?string $aiPrompt = null,
         string $aiDetailLevel = 'medium',
         int $aiMaxTokens = 350,
-        int $aiMaxChars = 0
+        int $aiMaxChars = 0,
+        string $youtubeContentType = 'all'
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
+
+        if (!in_array($youtubeContentType, ['all', 'shorts', 'videos'], true)) {
+            $youtubeContentType = 'all';
+        }
 
         $existing = self::getById($id, $userId);
         $onlyNewAfter = $existing['only_new_after'] ?? null;
@@ -150,6 +163,7 @@ class ChannelAutomation {
                 random_repost_limit = ?,
                 filter_keywords = ?,
                 filter_playlist_id = ?,
+                youtube_content_type = ?,
                 ai_enabled = ?,
                 ai_prompt = ?,
                 ai_detail_level = ?,
@@ -167,6 +181,7 @@ class ChannelAutomation {
             $randomRepostLimit,
             $filterKeywords,
             $filterPlaylistId,
+            $youtubeContentType,
             $aiEnabled,
             $aiPrompt,
             $aiDetailLevel,
