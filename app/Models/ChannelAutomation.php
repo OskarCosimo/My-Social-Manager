@@ -6,7 +6,7 @@ require_once __DIR__ . '/../Core/Database.php';
 class ChannelAutomation {
 
     /**
-     * Ensure database schema has AI caption columns on channel_automations table
+     * Ensure database schema has AI caption and only_new_after columns on channel_automations table
      */
     private static function ensureAiColumns(): void {
         static $checked = false;
@@ -18,7 +18,8 @@ class ChannelAutomation {
             "ALTER TABLE channel_automations ADD COLUMN ai_prompt TEXT NULL",
             "ALTER TABLE channel_automations ADD COLUMN ai_detail_level VARCHAR(20) NOT NULL DEFAULT 'medium'",
             "ALTER TABLE channel_automations ADD COLUMN ai_max_tokens INT NOT NULL DEFAULT 350",
-            "ALTER TABLE channel_automations ADD COLUMN ai_max_chars INT NOT NULL DEFAULT 0"
+            "ALTER TABLE channel_automations ADD COLUMN ai_max_chars INT NOT NULL DEFAULT 0",
+            "ALTER TABLE channel_automations ADD COLUMN only_new_after DATETIME NULL"
         ];
 
         foreach ($columns as $sql) {
@@ -56,6 +57,10 @@ class ChannelAutomation {
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
+
+        // Baseline UTC timestamp for "only new items" (kept separate from last_checked)
+        $onlyNewAfter = ($onlyNewItems === 1) ? gmdate('Y-m-d H:i:s') : null;
+
         $stmt = $db->prepare("
             INSERT INTO channel_automations (
                 user_id,
@@ -66,6 +71,7 @@ class ChannelAutomation {
                 target_accounts,
                 post_interval_hours,
                 only_new_items,
+                only_new_after,
                 random_repost_enabled,
                 random_repost_limit,
                 filter_keywords,
@@ -75,7 +81,7 @@ class ChannelAutomation {
                 ai_detail_level,
                 ai_max_tokens,
                 ai_max_chars
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         return $stmt->execute([
@@ -87,6 +93,7 @@ class ChannelAutomation {
             json_encode($targetAccounts),
             $intervalHours,
             $onlyNewItems,
+            $onlyNewAfter,
             $randomRepostEnabled,
             $randomRepostLimit,
             $filterKeywords,
@@ -120,11 +127,25 @@ class ChannelAutomation {
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
+
+        $existing = self::getById($id, $userId);
+        $onlyNewAfter = $existing['only_new_after'] ?? null;
+
+        if ($onlyNewItems === 1) {
+            // Set cutoff only if only_new_items was just enabled or had no cutoff yet
+            if (empty($existing['only_new_items']) || empty($onlyNewAfter)) {
+                $onlyNewAfter = gmdate('Y-m-d H:i:s');
+            }
+        } else {
+            $onlyNewAfter = null;
+        }
+
         $stmt = $db->prepare("
             UPDATE channel_automations 
             SET target_accounts = ?,
                 post_interval_hours = ?,
                 only_new_items = ?,
+                only_new_after = ?,
                 random_repost_enabled = ?,
                 random_repost_limit = ?,
                 filter_keywords = ?,
@@ -141,6 +162,7 @@ class ChannelAutomation {
             json_encode($targetAccounts),
             $intervalHours,
             $onlyNewItems,
+            $onlyNewAfter,
             $randomRepostEnabled,
             $randomRepostLimit,
             $filterKeywords,
@@ -206,6 +228,16 @@ class ChannelAutomation {
         $db = Database::getInstance();
         $stmt = $db->prepare("UPDATE channel_automations SET last_checked = UTC_TIMESTAMP() WHERE id = ?");
         $stmt->execute([$id]);
+    }
+
+    /**
+     * Set the fixed only_new_after cutoff timestamp (UTC)
+     */
+    public static function setOnlyNewAfter(int $id, string $utcDatetime): void {
+        self::ensureAiColumns();
+        $db = Database::getInstance();
+        $stmt = $db->prepare("UPDATE channel_automations SET only_new_after = ? WHERE id = ?");
+        $stmt->execute([$utcDatetime, $id]);
     }
 
     /**
