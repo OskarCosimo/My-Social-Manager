@@ -183,7 +183,7 @@ require_once __DIR__ . '/../partials/header.php';
 
                             <!-- Interval & Content Filters Box -->
                             <div class="row g-3 mb-4">
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label for="post_interval_hours" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-clock"></i> <?= __('check_interval') ?? 'Check Frequency' ?>
                                     </label>
@@ -197,16 +197,30 @@ require_once __DIR__ . '/../partials/header.php';
                                 </div>
 
                                 <!-- Filter Keywords / Tags -->
-                                <div class="col-md-4" id="keywords_wrapper">
+                                <div class="col-md-6" id="keywords_wrapper">
                                     <label for="filter_keywords" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words or Tags (Optional)' ?>
                                     </label>
                                     <input type="text" name="filter_keywords" id="filter_keywords" class="form-control shadow-sm" placeholder="e.g. podcast, update, #promo" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
                                     <small class="text-body-secondary"><?= __('filter_keywords_hint') ?? 'Comma-separated. Broadcasts only posts matching at least one keyword/tag.' ?></small>
                                 </div>
+                            </div>
 
-                                <!-- YouTube Playlist ID Filter -->
-                                <div class="col-md-4 d-none" id="playlist_wrapper">
+                            <!-- YouTube Specific Filters (Content Type & Playlist) -->
+                            <div class="row g-3 mb-4 d-none" id="youtube_filters_row">
+                                <div class="col-md-6" id="youtube_content_type_wrapper">
+                                    <label for="youtube_content_type" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-youtube text-danger"></i> <?= __('youtube_content_type_label') ?? 'YouTube Content Type' ?>
+                                    </label>
+                                    <select name="youtube_content_type" id="youtube_content_type" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                        <option value="all" selected><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
+                                        <option value="videos"><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
+                                        <option value="shorts"><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only' ?></option>
+                                    </select>
+                                    <small class="text-body-secondary"><?= __('youtube_content_type_hint') ?? 'Choose whether to automate regular long videos, YouTube Shorts, or both.' ?></small>
+                                </div>
+
+                                <div class="col-md-6" id="playlist_wrapper">
                                     <label for="filter_playlist_id" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-collection-play"></i> <?= __('youtube_playlist_filter') ?? 'YouTube Playlist (Optional)' ?>
                                     </label>
@@ -397,6 +411,7 @@ require_once __DIR__ . '/../partials/header.php';
                                 <?php foreach ($automations as $auto): ?>
                                     <?php 
                                         $isAutoYoutube = ($auto['source_type'] === 'youtube_url' || ($auto['source_plugin_id'] ?? '') === 'youtube');
+                                        $ytContentType = $auto['youtube_content_type'] ?? 'all';
                                     ?>
                                     <tr>
                                         <td>
@@ -407,6 +422,23 @@ require_once __DIR__ . '/../partials/header.php';
                                                 <?= htmlspecialchars($auto['source_type'] === 'youtube_url' ? (__('youtube_public') ?? 'YouTube Public') : str_replace('_', ' ', $auto['source_plugin_id'] ?? 'Social')) ?>
                                             </span>
                                             
+                                            <!-- YouTube Content Type Badge -->
+                                            <?php if ($isAutoYoutube): ?>
+                                                <?php if ($ytContentType === 'shorts'): ?>
+                                                    <span class="badge bg-danger text-white d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-lightning-charge-fill"></i> <?= __('youtube_shorts_badge') ?? 'Shorts Only' ?>
+                                                    </span>
+                                                <?php elseif ($ytContentType === 'videos'): ?>
+                                                    <span class="badge bg-primary text-white d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-film"></i> <?= __('youtube_videos_badge') ?? 'Long Videos Only' ?>
+                                                    </span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary-subtle text-secondary-emphasis border d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-youtube"></i> <?= __('youtube_all_badge') ?? 'Videos & Shorts' ?>
+                                                    </span>
+                                                <?php endif; ?>
+                                            <?php endif; ?>
+
                                             <!-- Optional Playlist Badge -->
                                             <?php if (!empty($auto['filter_playlist_id'])): ?>
                                                 <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-inline-block mt-1" style="font-size: 0.7em;">
@@ -529,9 +561,9 @@ require_once __DIR__ . '/../partials/header.php';
                                                             </select>
                                                         </div>
 
-                                                        <!-- Content Filters (Keywords & YouTube Playlist) -->
+                                                        <!-- Content Filters (Keywords, YouTube Content Type & Playlist) -->
                                                         <div class="row g-2 mb-3">
-                                                            <div class="<?= $isAutoYoutube ? 'col-md-6' : 'col-12' ?>">
+                                                            <div class="col-12">
                                                                 <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                                                     <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words or Tags' ?>
                                                                 </label>
@@ -540,6 +572,18 @@ require_once __DIR__ . '/../partials/header.php';
                                                             </div>
                                                             
                                                             <?php if ($isAutoYoutube): ?>
+                                                                <div class="col-md-6">
+                                                                    <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
+                                                                        <i class="bi bi-youtube text-danger"></i> <?= __('youtube_content_type_label') ?? 'YouTube Content Type' ?>
+                                                                    </label>
+                                                                    <select name="youtube_content_type" class="form-select">
+                                                                        <option value="all" <?= $ytContentType === 'all' ? 'selected' : '' ?>><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
+                                                                        <option value="videos" <?= $ytContentType === 'videos' ? 'selected' : '' ?>><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
+                                                                        <option value="shorts" <?= $ytContentType === 'shorts' ? 'selected' : '' ?>><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only' ?></option>
+                                                                    </select>
+                                                                    <small class="text-body-secondary"><?= __('youtube_content_type_hint') ?? 'Filter between regular videos, Shorts, or both.' ?></small>
+                                                                </div>
+
                                                                 <div class="col-md-6">
                                                                     <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                                                         <i class="bi bi-collection-play"></i> <?= __('youtube_playlist_filter') ?? 'YouTube Playlist (Optional)' ?>
@@ -697,13 +741,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const sourceAccountWrapper = document.getElementById('source_account_wrapper');
     const youtubeUrlWrapper = document.getElementById('youtube_url_wrapper');
     const sourceAccountId = document.getElementById('source_account_id');
-    const playlistWrapper = document.getElementById('playlist_wrapper');
+    const youtubeFiltersRow = document.getElementById('youtube_filters_row');
 
     /**
-     * Updates visibility of YouTube playlist input based on current source platform
+     * Updates visibility of YouTube-specific filters (content type and playlist) based on current source platform
      */
-    function updatePlaylistVisibility() {
-        if (!playlistWrapper) return;
+    function updateYoutubeFiltersVisibility() {
+        if (!youtubeFiltersRow) return;
 
         let isYoutube = false;
         if (sourceTypeSelect && sourceTypeSelect.value === 'youtube_url') {
@@ -716,11 +760,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (isYoutube) {
-            playlistWrapper.classList.remove('d-none');
+            youtubeFiltersRow.classList.remove('d-none');
         } else {
-            playlistWrapper.classList.add('d-none');
+            youtubeFiltersRow.classList.add('d-none');
             const playlistInput = document.getElementById('filter_playlist_id');
             if (playlistInput) playlistInput.value = '';
+            const contentTypeSelect = document.getElementById('youtube_content_type');
+            if (contentTypeSelect) contentTypeSelect.value = 'all';
         }
     }
 
@@ -733,16 +779,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 sourceAccountWrapper.classList.remove('d-none');
                 youtubeUrlWrapper.classList.add('d-none');
             }
-            updatePlaylistVisibility();
+            updateYoutubeFiltersVisibility();
         });
     }
 
     if (sourceAccountId) {
-        sourceAccountId.addEventListener('change', updatePlaylistVisibility);
+        sourceAccountId.addEventListener('change', updateYoutubeFiltersVisibility);
     }
 
     // Run initial check on page load
-    updatePlaylistVisibility();
+    updateYoutubeFiltersVisibility();
 
     const groupSelect = document.getElementById('group-select');
     if (groupSelect) {
