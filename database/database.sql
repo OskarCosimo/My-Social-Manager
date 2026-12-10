@@ -2,6 +2,7 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `payment_transactions`;
 DROP TABLE IF EXISTS `post_targets`;
 DROP TABLE IF EXISTS `group_account`;
 DROP TABLE IF EXISTS `social_accounts`;
@@ -26,11 +27,12 @@ CREATE TABLE `plans` (
   `plan_code` varchar(50) COLLATE utf8mb4_bin DEFAULT NULL,
   `stripe_price_id` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
   `price` decimal(10,2) NOT NULL DEFAULT '0.00',
-  `billing_cycle` enum('monthly','yearly') COLLATE utf8mb4_bin DEFAULT 'monthly',
+  `billing_cycle` enum('monthly','yearly','lifetime') COLLATE utf8mb4_bin DEFAULT 'monthly',
   `max_accounts` int NOT NULL DEFAULT '1',
   `max_posts` int NOT NULL DEFAULT '10',
   `post_period` enum('daily','weekly','monthly') COLLATE utf8mb4_bin DEFAULT 'monthly',
   `ai_credits_month` int NOT NULL DEFAULT '5',
+  `ai_credits_period` varchar(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'monthly',
   `is_default` tinyint(1) DEFAULT '0',
   `ai_max_campaign_posts` int NOT NULL DEFAULT '3',
   `ai_max_daily_posts` int NOT NULL DEFAULT '1',
@@ -48,8 +50,8 @@ CREATE TABLE `plans` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Default seed: Plan 1 (Default / Free plan)
-INSERT INTO `plans` (`id`, `name`, `plan_code`, `stripe_price_id`, `price`, `billing_cycle`, `max_accounts`, `max_posts`, `post_period`, `ai_credits_month`, `is_default`, `ai_max_campaign_posts`, `ai_max_daily_posts`, `max_storage_size`, `max_upload_size`, `max_rss_feeds`, `max_rss_posts`, `max_channel_automations`, `max_channel_posts`, `max_emails_per_month`, `max_subscribers_per_list`, `max_mailing_lists`, `is_hidden`)
-VALUES (1, 'Free Plan', 'free', NULL, 0.00, 'monthly', 3, 50, 'monthly', 10, 1, 3, 2, '500MB', '25MB', 3, 30, 2, 20, 100, 50, 1, 0);
+INSERT INTO `plans` (`id`, `name`, `plan_code`, `stripe_price_id`, `price`, `billing_cycle`, `max_accounts`, `max_posts`, `post_period`, `ai_credits_month`, `ai_credits_period`, `is_default`, `ai_max_campaign_posts`, `ai_max_daily_posts`, `max_storage_size`, `max_upload_size`, `max_rss_feeds`, `max_rss_posts`, `max_channel_automations`, `max_channel_posts`, `max_emails_per_month`, `max_subscribers_per_list`, `max_mailing_lists`, `is_hidden`)
+VALUES (1, 'Free Plan', 'free', NULL, 0.00, 'monthly', 3, 50, 'monthly', 10, 'monthly', 1, 3, 2, '500MB', '25MB', 3, 30, 2, 20, 100, 50, 1, 0);
 
 -- Table: users (with email encrypted at rest and deterministic HMAC blind index)
 CREATE TABLE `users` (
@@ -74,6 +76,7 @@ CREATE TABLE `users` (
   `rss_posts_used` int NOT NULL DEFAULT '0',
   `emails_sent_month` int NOT NULL DEFAULT '0',
   `ai_credits_used` int DEFAULT '0',
+  `extra_ai_credits` int NOT NULL DEFAULT '0',
   `current_period_end` datetime DEFAULT NULL,
   `remember_token` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
   `two_factor_secret` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
@@ -89,6 +92,35 @@ CREATE TABLE `users` (
   UNIQUE KEY `idx_users_email_hash` (`email_hash`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `users_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Table: payment_transactions (tracks platform plan subscriptions, AI credit top-ups, and payment receipts)
+CREATE TABLE `payment_transactions` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `plan_id` int DEFAULT NULL,
+  `transaction_type` enum('subscription','ai_credits','manual') COLLATE utf8mb4_bin NOT NULL DEFAULT 'subscription',
+  `description` varchar(255) COLLATE utf8mb4_bin NOT NULL,
+  `gateway` varchar(50) COLLATE utf8mb4_bin NOT NULL DEFAULT 'stripe',
+  `gateway_transaction_id` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
+  `amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `currency` varchar(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'EUR',
+  `billing_cycle` varchar(50) COLLATE utf8mb4_bin DEFAULT NULL,
+  `credits_added` int NOT NULL DEFAULT '0',
+  `period_start` datetime DEFAULT NULL,
+  `period_end` datetime DEFAULT NULL,
+  `status` varchar(30) COLLATE utf8mb4_bin NOT NULL DEFAULT 'paid',
+  `receipt_number` varchar(64) COLLATE utf8mb4_bin NOT NULL,
+  `receipt_sent_to_profile` tinyint(1) NOT NULL DEFAULT '1',
+  `receipt_emailed_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `idx_receipt_number` (`receipt_number`),
+  KEY `idx_pt_user_id` (`user_id`),
+  KEY `idx_pt_gateway_tx` (`gateway_transaction_id`),
+  KEY `idx_pt_plan_id` (`plan_id`),
+  CONSTRAINT `fk_pt_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_pt_plan` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- Table: channel_automations
