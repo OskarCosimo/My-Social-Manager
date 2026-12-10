@@ -17,9 +17,23 @@ class Plan {
         } catch (Exception $e) {}
         $checked = true;
     }
+
+    /**
+     * Ensure database schema has max_team_members column on plans table
+     */
+    private static function ensureTeamMembersColumn(): void {
+        static $checked = false;
+        if ($checked) return;
+        try {
+            $db = Database::getInstance();
+            $db->exec("ALTER TABLE plans ADD COLUMN max_team_members INT NOT NULL DEFAULT 0");
+        } catch (Exception $e) {}
+        $checked = true;
+    }
     
     public static function getAll(): array {
         self::ensureAiPeriodColumn();
+        self::ensureTeamMembersColumn();
         $db = Database::getInstance();
         $stmt = $db->query("SELECT * FROM plans ORDER BY price ASC");
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -27,6 +41,7 @@ class Plan {
 
     public static function update(int $id, array $data): void {
         self::ensureAiPeriodColumn();
+        self::ensureTeamMembersColumn();
         $db = Database::getInstance();
 
         if (!empty($data['is_default'])) {
@@ -56,6 +71,7 @@ class Plan {
                 max_mailing_lists = :max_mailing_lists,
                 max_subscribers_per_list = :max_subscribers_per_list,
                 max_emails_per_month = :max_emails_per_month,
+                max_team_members = :max_team_members,
                 is_default = :is_default,
                 is_hidden = :is_hidden
             WHERE id = :id
@@ -83,6 +99,7 @@ class Plan {
             ':max_mailing_lists'        => (int)($data['max_mailing_lists'] ?? 0),
             ':max_subscribers_per_list' => (int)($data['max_subscribers_per_list'] ?? 0),
             ':max_emails_per_month'     => (int)($data['max_emails_per_month'] ?? 0),
+            ':max_team_members'         => max(0, (int)($data['max_team_members'] ?? 0)),
             ':is_default'               => !empty($data['is_default']) ? 1 : 0,
             ':is_hidden'                => !empty($data['is_hidden']) ? 1 : 0,
             ':id'                       => $id
@@ -91,6 +108,7 @@ class Plan {
 
     public static function create(array $data): void {
         self::ensureAiPeriodColumn();
+        self::ensureTeamMembersColumn();
         $db = Database::getInstance();
 
         if (!empty($data['is_default'])) {
@@ -104,7 +122,7 @@ class Plan {
                 max_channel_automations, max_channel_posts,
                 ai_credits_month, ai_credits_period, is_default, is_hidden, ai_max_campaign_posts, 
                 ai_max_daily_posts, max_storage_size, max_upload_size, 
-                max_mailing_lists, max_subscribers_per_list, max_emails_per_month
+                max_mailing_lists, max_subscribers_per_list, max_emails_per_month, max_team_members
             )
             VALUES (
                 :name, :plan_code, :stripe_price_id, :price, :billing_cycle, 
@@ -112,7 +130,7 @@ class Plan {
                 :max_channel_automations, :max_channel_posts,
                 :ai_credits_month, :ai_credits_period, :is_default, :is_hidden, :ai_max_campaign_posts, 
                 :ai_max_daily_posts, :max_storage_size, :max_upload_size, 
-                :max_mailing_lists, :max_subscribers_per_list, :max_emails_per_month
+                :max_mailing_lists, :max_subscribers_per_list, :max_emails_per_month, :max_team_members
             )
         ");
         
@@ -140,6 +158,7 @@ class Plan {
             ':max_mailing_lists'        => (int)($data['max_mailing_lists'] ?? 0),
             ':max_subscribers_per_list' => (int)($data['max_subscribers_per_list'] ?? 0),
             ':max_emails_per_month'     => (int)($data['max_emails_per_month'] ?? 0),
+            ':max_team_members'         => max(0, (int)($data['max_team_members'] ?? 0)),
         ]);
     }
 
@@ -156,6 +175,7 @@ class Plan {
     
     public static function getByUserId(int $userId): ?array {
         self::ensureAiPeriodColumn();
+        self::ensureTeamMembersColumn();
         $db = Database::getInstance();
         $stmt = $db->prepare("
             SELECT p.* FROM plans p 
