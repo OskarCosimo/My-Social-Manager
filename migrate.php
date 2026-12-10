@@ -76,6 +76,22 @@ function migration_table_exists(PDO $pdo, string $table): bool {
     }
 }
 
+/**
+ * Helper: Check if a foreign key constraint exists in the database
+ */
+function migration_fk_exists(PDO $pdo, string $table, string $constraintName): bool {
+    try {
+        $stmt = $pdo->prepare("
+            SELECT COUNT(*) FROM information_schema.table_constraints 
+            WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = ? AND constraint_type = 'FOREIGN KEY'
+        ");
+        $stmt->execute([$table, $constraintName]);
+        return (bool)$stmt->fetchColumn();
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
 try {
     // =========================================================================
     // INCREMENTAL MIGRATIONS LOGIC
@@ -274,6 +290,76 @@ try {
         if (!migration_column_exists($pdo, 'channel_automations', 'youtube_content_type')) {
             $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `youtube_content_type` VARCHAR(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'all' AFTER `filter_playlist_id`");
         }
+    }
+
+    // v.1.0.8
+    // Migration: Team collaboration, workspace limits, post authorship & approval workflow, and internal team messaging
+    if (migration_table_exists($pdo, 'plans')) {
+        if (!migration_column_exists($pdo, 'plans', 'max_team_members')) {
+            $pdo->exec("ALTER TABLE `plans` ADD COLUMN `max_team_members` INT NOT NULL DEFAULT 0 AFTER `max_mailing_lists`");
+        }
+    }
+
+    if (migration_table_exists($pdo, 'posts')) {
+        if (!migration_column_exists($pdo, 'posts', 'created_by_user_id')) {
+            $pdo->exec("ALTER TABLE `posts` ADD COLUMN `created_by_user_id` INT DEFAULT NULL AFTER `user_id`");
+        }
+        if (!migration_index_exists($pdo, 'posts', 'idx_posts_created_by')) {
+            $pdo->exec("ALTER TABLE `posts` ADD KEY `idx_posts_created_by` (`created_by_user_id`)");
+        }
+        if (!migration_fk_exists($pdo, 'posts', 'fk_posts_created_by')) {
+            $pdo->exec("ALTER TABLE `posts` ADD CONSTRAINT `fk_posts_created_by` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL");
+        }
+        // Expand post status enum to support content provider approval queue
+        $pdo->exec("ALTER TABLE `posts` MODIFY COLUMN `status` ENUM('draft','pending_approval','scheduled','published','failed') COLLATE utf8mb4_bin DEFAULT 'draft'");
+    }
+
+    if (!migration_table_exists($pdo, 'team_members')) {
+        $pdo->exec("
+            CREATE TABLE `team_members` (
+              `id` int NOT NULL AUTO_INCREMENT,
+              `owner_user_id` int NOT NULL,
+              `member_user_id` int DEFAULT NULL,
+              `member_email` text COLLATE utf8mb4_bin NOT NULL,
+              `member_email_hash` varchar(64) COLLATE utf8mb4_bin NOT NULL,
+              `role` enum('editor','moderator','content_provider') COLLATE utf8mb4_bin NOT NULL DEFAULT 'content_provider',
+              `requires_approval` tinyint(1) NOT NULL DEFAULT '1',
+              `status` enum('pending','accepted','declined','revoked') COLLATE utf8mb4_bin NOT NULL DEFAULT 'pending',
+              `invite_token` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL,
+              `invited_by_user_id` int NOT NULL,
+              `accepted_at` datetime DEFAULT NULL,
+              `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+              `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `idx_team_owner_email_hash` (`owner_user_id`,`member_email_hash`),
+              UNIQUE KEY `idx_team_invite_token` (`invite_token`),
+              KEY `idx_team_member_user_id` (`member_user_id`),
+              KEY `idx_team_status` (`status`),
+              CONSTRAINT `fk_team_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_team_member` FOREIGN KEY (`member_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_team_inviter` FOREIGN KEY (`invited_by_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+        ");
+    }
+
+    if (!migration_table_exists($pdo, 'team_messages')) {
+        $pdo->exec("
+            CREATE TABLE `team_messages` (
+              `id` int NOT NULL AUTO_INCREMENT,
+              `owner_user_id` int NOT NULL,
+              `sender_user_id` int NOT NULL,
+              `recipient_user_id` int DEFAULT NULL,
+              `message` text COLLATE utf8mb4_bin NOT NULL,
+              `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              KEY `idx_tm_owner` (`owner_user_id`),
+              KEY `idx_tm_sender` (`sender_user_id`),
+              KEY `idx_tm_recipient` (`recipient_user_id`),
+              CONSTRAINT `fk_tm_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_tm_sender` FOREIGN KEY (`sender_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+              CONSTRAINT `fk_tm_recipient` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+        ");
     }
 
     if (php_sapi_name() === 'cli') {
