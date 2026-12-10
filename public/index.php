@@ -121,6 +121,13 @@ $router->post('/admin/billing/plans/update', ['AdminBillingController', 'updateP
 $router->post('/admin/plans/delete', ['AdminBillingController', 'deletePlan']);
 $router->post('/admin/billing/stripe', ['AdminBillingController', 'saveStripeSettings']);
 
+// Admin Paying Users, Receipts & Premium Communication Routes
+$router->post('/admin/billing/receipt/create', ['AdminBillingController', 'createManualReceipt']);
+$router->post('/admin/billing/receipt/toggle-profile', ['AdminBillingController', 'toggleReceiptProfile']);
+$router->post('/admin/billing/receipt/email', ['AdminBillingController', 'emailReceipt']);
+$router->post('/admin/billing/contact-user', ['AdminBillingController', 'contactUser']);
+$router->post('/admin/billing/contact-premium', ['AdminBillingController', 'contactPremiumUsers']);
+
 // Admin Mail Settings Route
 $router->post('/admin/settings/mail', ['AdminController', 'saveMailSettings']);
 
@@ -133,10 +140,11 @@ $router->post('/admin/cron/retry-post', ['AdminController', 'retryFailedPost']);
 $router->get('/admin/updater', ['UpdaterController', 'index']);
 $router->post('/admin/updater/apply', ['UpdaterController', 'apply']);
 
-// User Billing Routes (Checkout & Plan Changes)
+// User Billing Routes (Checkout, Plan Changes & Printable Receipts)
 $router->post('/billing/checkout', ['BillingController', 'checkout']);
 $router->post('/billing/change-plan', ['BillingController', 'changePlan']);
 $router->post('/billing/cancel-downgrade', ['BillingController', 'cancelDowngrade']);
+$router->get('/billing/receipt/{id}', ['BillingController', 'receipt']);
 
 // Email Verification Route
 $router->get('/verify', ['AuthController', 'verifyEmail']);
