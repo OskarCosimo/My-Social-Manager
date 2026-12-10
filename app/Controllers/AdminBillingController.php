@@ -150,6 +150,7 @@ class AdminBillingController {
             'max_mailing_lists'        => (int)($_POST['max_mailing_lists'] ?? ($_POST['new_max_mailing_lists'] ?? 0)),
             'max_subscribers_per_list' => (int)($_POST['max_subscribers_per_list'] ?? ($_POST['new_max_subscribers_per_list'] ?? 0)),
             'max_emails_per_month'     => (int)($_POST['max_emails_per_month'] ?? ($_POST['new_max_emails_per_month'] ?? 0)),
+            'max_team_members'         => max(0, (int)($_POST['max_team_members'] ?? 0)),
             'is_default'               => isset($_POST['is_default']) ? 1 : 0,
             'is_hidden'                => isset($_POST['is_hidden']) ? 1 : 0
         ]);
@@ -197,6 +198,7 @@ class AdminBillingController {
             'max_mailing_lists'        => (int)($_POST['max_mailing_lists'] ?? 0),
             'max_subscribers_per_list' => (int)($_POST['max_subscribers_per_list'] ?? 0),
             'max_emails_per_month'     => (int)($_POST['max_emails_per_month'] ?? 0),
+            'max_team_members'         => max(0, (int)($_POST['max_team_members'] ?? 0)),
             'is_default'               => isset($_POST['is_default']) ? 1 : 0,
             'is_hidden'                => isset($_POST['is_hidden']) ? 1 : 0
         ]);
