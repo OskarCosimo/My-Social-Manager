@@ -102,6 +102,7 @@ CREATE TABLE `channel_automations` (
   `target_accounts` text NOT NULL,
   `post_interval_hours` int NOT NULL DEFAULT '1',
   `only_new_items` tinyint(1) NOT NULL DEFAULT '0',
+  `only_new_after` datetime DEFAULT NULL,
   `random_repost_enabled` tinyint(1) NOT NULL DEFAULT '0',
   `random_repost_limit` int NOT NULL DEFAULT '10',
   `filter_keywords` varchar(500) DEFAULT NULL,
