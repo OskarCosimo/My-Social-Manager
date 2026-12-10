@@ -139,6 +139,7 @@ CREATE TABLE `channel_automations` (
   `random_repost_limit` int NOT NULL DEFAULT '10',
   `filter_keywords` varchar(500) DEFAULT NULL,
   `filter_playlist_id` varchar(255) DEFAULT NULL,
+  `youtube_content_type` varchar(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'all',
   `ai_enabled` tinyint(1) NOT NULL DEFAULT '0',
   `ai_prompt` text COLLATE utf8mb4_bin,
   `ai_detail_level` varchar(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'medium',
