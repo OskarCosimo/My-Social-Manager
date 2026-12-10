@@ -20,9 +20,26 @@ class UsageManager {
         }
         $checked = true;
     }
+
+    /**
+     * Ensure database schema has max_team_members column on plans table
+     */
+    private static function ensureTeamMembersColumn(): void {
+        static $checked = false;
+        if ($checked) return;
+
+        try {
+            $db = Database::getInstance();
+            $db->exec("ALTER TABLE plans ADD COLUMN max_team_members INT NOT NULL DEFAULT 0");
+        } catch (Exception $e) {
+            // Column already exists
+        }
+        $checked = true;
+    }
     
     public static function getUserLimits(int $userId): array {
         self::ensureExtraCreditsColumn();
+        self::ensureTeamMembersColumn();
         $db = Database::getInstance();
 
         // 1. Check if subscription period has expired and process pending downgrade
@@ -62,7 +79,7 @@ class UsageManager {
             $pendingPlanId = false;
         }
 
-        // 2. Main query retrieving all limits including dedicated Channel Automations
+        // 2. Main query retrieving all limits including dedicated Channel Automations and Team limits
         $stmt = $db->prepare("
             SELECT u.posts_used, u.rss_posts_used, u.channel_posts_used, u.ai_credits_used, u.extra_ai_credits, u.emails_sent_month, u.plan_id,
                    u.is_premium, u.premium_expires_at, u.current_period_end,
@@ -71,6 +88,7 @@ class UsageManager {
                    p.max_channel_automations, p.max_channel_posts,
                    p.post_period, p.ai_credits_month,
                    p.max_mailing_lists, p.max_subscribers_per_list, p.max_emails_per_month,
+                   p.max_team_members,
                    p.max_storage_size, p.max_upload_size,
                    (SELECT COUNT(*) FROM social_accounts WHERE user_id = u.id) as current_accounts,
                    (SELECT COUNT(*) FROM rss_feeds WHERE user_id = u.id) as current_rss_feeds,
@@ -83,6 +101,22 @@ class UsageManager {
         
         $stmt->execute([':user_id' => $userId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        // Safely count active + pending team members
+        $currentTeamMembers = 0;
+        try {
+            $stmtTeam = $db->prepare("
+                SELECT COUNT(*) FROM team_members 
+                WHERE owner_user_id = ? AND status IN ('pending', 'accepted')
+            ");
+            $stmtTeam->execute([$userId]);
+            $currentTeamMembers = (int)$stmtTeam->fetchColumn();
+        } catch (\Throwable $e) {
+            $currentTeamMembers = 0;
+        }
+        if (!empty($result)) {
+            $result['current_team_members'] = $currentTeamMembers;
+        }
 
         if ($pendingPlanId) {
             $stmtTarget = $db->prepare("SELECT name FROM plans WHERE id = ?");
@@ -150,6 +184,17 @@ class UsageManager {
         $limits = self::getUserLimits($userId);
         if (empty($limits)) return false;
         return $limits['current_accounts'] < $limits['max_accounts'];
+    }
+
+    public static function canAddTeamMember(int $userId): bool {
+        $limits = self::getUserLimits($userId);
+        if (empty($limits)) return false;
+
+        $max = (int)($limits['max_team_members'] ?? 0);
+        $current = (int)($limits['current_team_members'] ?? 0);
+
+        if ($max <= 0) return false;
+        return $current < $max;
     }
 
     public static function canPublishPost(int $userId): bool {
