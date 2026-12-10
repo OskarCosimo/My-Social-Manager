@@ -2,8 +2,10 @@
 // app/Controllers/AuthController.php
 
 require_once __DIR__ . '/../Models/User.php';
+require_once __DIR__ . '/../Models/Team.php';
 require_once __DIR__ . '/../Core/Config.php';
 require_once __DIR__ . '/../Core/Mailer.php';
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/SystemSetting.php';
 require_once __DIR__ . '/../Core/TwoFactor.php';
 require_once __DIR__ . '/../Core/SocialAuth.php';
@@ -20,6 +22,22 @@ class AuthController {
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['user_email'] = $user['email'];
                 $_SESSION['user_role'] = $user['role'] ?? 'user';
+
+                Team::linkPendingInvitesToUser((int)$user['id'], (string)$user['email']);
+                if (!empty($_SESSION['pending_team_invite_token'])) {
+                    $token = (string)$_SESSION['pending_team_invite_token'];
+                    unset($_SESSION['pending_team_invite_token']);
+                    if (Team::acceptInviteByToken($token, (int)$user['id'], (string)$user['email'])) {
+                        $_SESSION['success'] = __('team_invite_accepted') ?: 'Team invitation accepted! You can now switch into this workspace below.';
+                        header('Location: /team');
+                        exit;
+                    }
+                }
+
+                // Restore and validate last active workspace from cookie if still valid
+                Workspace::resetCache();
+                Workspace::getWorkspaceUserId();
+
                 header('Location: /dashboard');
                 exit;
             }
@@ -116,6 +134,24 @@ class AuthController {
         $_SESSION['user_role'] = !empty($user['role']) ? $user['role'] : 'user';
 
         unset($_SESSION['pending_2fa_user_id']);
+
+        // Link pending invitations sent to this email address
+        Team::linkPendingInvitesToUser((int)$user['id'], (string)$user['email']);
+
+        // Automatically process pending invite token if user came from an invitation email link
+        if (!empty($_SESSION['pending_team_invite_token'])) {
+            $inviteToken = (string)$_SESSION['pending_team_invite_token'];
+            unset($_SESSION['pending_team_invite_token']);
+            if (Team::acceptInviteByToken($inviteToken, (int)$user['id'], (string)$user['email'])) {
+                $_SESSION['success'] = __('team_invite_accepted') ?: 'Team invitation accepted! You can now switch into this workspace below.';
+                header('Location: /team');
+                exit;
+            }
+        }
+
+        // Restore and validate last active workspace from cookie if still valid
+        Workspace::resetCache();
+        Workspace::getWorkspaceUserId();
 
         header('Location: /dashboard');
         exit;
@@ -245,7 +281,7 @@ class AuthController {
                     'client_id' => $clientId,
                     'redirect_uri' => $redirectUri,
                     'response_type' => 'code',
-                    'scope' => 'email profile' // <--- REQUIRED: Explicitly request email permission
+                    'scope' => 'email profile'
                 ]);
                 header('Location: ' . $url);
                 exit;
@@ -421,6 +457,8 @@ class AuthController {
         $newUserId = User::createWithVerification($email, $passwordHash, $emailVerified, $token);
 
         if ($newUserId) {
+            Team::linkPendingInvitesToUser((int)$newUserId, $email);
+
             if ($requireVerification) {
                 $activationLink = Config::APP_URL . "/verify?token=" . $token;
                 $subject = "Verify your account - My Social Manager";
@@ -479,6 +517,8 @@ class AuthController {
             }
             setcookie('remember_me_token', '', time() - 3600, '/');
         }
+
+        Workspace::clearWorkspaceCookie();
 
         $_SESSION = [];
         if (ini_get("session.use_cookies")) {
