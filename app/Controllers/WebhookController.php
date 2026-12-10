@@ -5,6 +5,7 @@ require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Models/SystemSetting.php';
 require_once __DIR__ . '/../Models/MailingList.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
+require_once __DIR__ . '/../Models/PaymentTransaction.php';
 
 class WebhookController {
 
@@ -32,8 +33,11 @@ class WebhookController {
                 
                 case 'checkout.session.completed':
                     $session = $event['data']['object'];
+                    $sessionId = $session['id'] ?? null;
                     $clientRef = $session['client_reference_id'] ?? '';
                     $metadata = $session['metadata'] ?? [];
+                    $amountTotal = isset($session['amount_total']) ? round(((float)$session['amount_total']) / 100, 2) : 0.00;
+                    $currency = strtoupper((string)($session['currency'] ?? 'EUR'));
 
                     // ROUTE A: AI Credits One-Time Top-Up
                     if (($metadata['type'] ?? '') === 'ai_credits' || str_starts_with($clientRef, 'ai_credits|')) {
@@ -42,8 +46,24 @@ class WebhookController {
                         $creditsAmount = (int)($metadata['credits'] ?? ($parts[2] ?? 0));
 
                         if ($targetUserId > 0 && $creditsAmount > 0) {
-                            UsageManager::addPurchasedAiCredits($targetUserId, $creditsAmount);
-                            error_log("AI Credits Webhook Success: Added {$creditsAmount} credits to User ID {$targetUserId}.");
+                            // Guard against duplicate processing with redirect return endpoint
+                            if (!PaymentTransaction::existsByGatewayTxId($sessionId)) {
+                                UsageManager::addPurchasedAiCredits($targetUserId, $creditsAmount);
+                                PaymentTransaction::record([
+                                    'user_id'                => $targetUserId,
+                                    'plan_id'                => null,
+                                    'transaction_type'       => 'ai_credits',
+                                    'description'            => "{$creditsAmount} AI Credits Top-Up",
+                                    'gateway'                => 'stripe',
+                                    'gateway_transaction_id' => $sessionId,
+                                    'amount'                 => $amountTotal,
+                                    'currency'               => $currency,
+                                    'billing_cycle'          => 'one-time',
+                                    'credits_added'          => $creditsAmount,
+                                    'status'                 => 'paid'
+                                ]);
+                                error_log("AI Credits Webhook Success: Added {$creditsAmount} credits to User ID {$targetUserId}.");
+                            }
                         }
                     }
                     // ROUTE B: Mailing List subscription ("list_id|email")
@@ -68,22 +88,116 @@ class WebhookController {
                         $planId = (int)($session['metadata']['plan_id'] ?? 1);
 
                         if ($userId > 0 && !empty($stripeCustomerId)) {
+                            $stmtPlan = $db->prepare("SELECT name, price, billing_cycle FROM plans WHERE id = ? LIMIT 1");
+                            $stmtPlan->execute([$planId]);
+                            $plan = $stmtPlan->fetch(PDO::FETCH_ASSOC);
+
+                            $cycle = strtolower((string)($plan['billing_cycle'] ?? 'monthly'));
+                            $planPrice = (float)($plan['price'] ?? 0.00);
+                            $paidAmount = $amountTotal > 0 ? $amountTotal : $planPrice;
+                            $periodStart = date('Y-m-d H:i:s');
+
+                            if ($cycle === 'yearly') {
+                                $periodEnd = date('Y-m-d H:i:s', strtotime('+1 year'));
+                            } elseif ($cycle === 'lifetime' || $planPrice <= 0) {
+                                $periodEnd = null;
+                            } else {
+                                $periodEnd = date('Y-m-d H:i:s', strtotime('+1 month'));
+                            }
+
+                            $isPremium = ($paidAmount > 0 || $planPrice > 0) ? 1 : 0;
+
                             $stmt = $db->prepare("
                                 UPDATE users 
                                 SET plan_id = :plan_id, 
+                                    is_premium = :is_premium,
+                                    current_period_end = :period_end,
                                     stripe_customer_id = :customer_id, 
                                     stripe_subscription_id = :sub_id 
                                 WHERE id = :user_id
                             ");
                             
                             $stmt->execute([
-                                ':plan_id' => $planId,
+                                ':plan_id'     => $planId,
+                                ':is_premium'  => $isPremium,
+                                ':period_end'  => $periodEnd,
                                 ':customer_id' => $stripeCustomerId,
-                                ':sub_id' => $subscriptionId,
-                                ':user_id' => $userId
+                                ':sub_id'      => $subscriptionId,
+                                ':user_id'     => $userId
+                            ]);
+
+                            // Clear any pending downgrade when upgrading/subscribing
+                            $stmtClean = $db->prepare("DELETE FROM system_settings WHERE setting_key = ?");
+                            $stmtClean->execute(['pending_downgrade_user_' . $userId]);
+
+                            PaymentTransaction::record([
+                                'user_id'                => $userId,
+                                'plan_id'                => $planId,
+                                'transaction_type'       => 'subscription',
+                                'description'            => ($plan['name'] ?? 'Subscription Plan') . ' (' . ucfirst($cycle) . ')',
+                                'gateway'                => 'stripe',
+                                'gateway_transaction_id' => $sessionId ?: $subscriptionId,
+                                'amount'                 => $paidAmount,
+                                'currency'               => $currency,
+                                'billing_cycle'          => $cycle,
+                                'period_start'           => $periodStart,
+                                'period_end'             => $periodEnd,
+                                'status'                 => 'paid'
                             ]);
                             
                             error_log("Platform Plan Upgrade: User ID {$userId} upgraded to Plan ID {$planId}.");
+                        }
+                    }
+                    break;
+
+                case 'invoice.payment_succeeded':
+                    $invoice = $event['data']['object'];
+                    $billingReason = $invoice['billing_reason'] ?? '';
+                    $invoiceId = $invoice['id'] ?? null;
+                    $stripeCustomerId = $invoice['customer'] ?? '';
+                    $subscriptionId = $invoice['subscription'] ?? '';
+
+                    // Record recurring subscription renewals (initial checkout is handled by checkout.session.completed)
+                    if ($billingReason === 'subscription_cycle' && !empty($stripeCustomerId) && !PaymentTransaction::existsByGatewayTxId($invoiceId)) {
+                        $stmtUser = $db->prepare("
+                            SELECT u.id, u.plan_id, p.name AS plan_name, p.price, p.billing_cycle
+                            FROM users u
+                            LEFT JOIN plans p ON u.plan_id = p.id
+                            WHERE u.stripe_customer_id = ? OR u.stripe_subscription_id = ?
+                            LIMIT 1
+                        ");
+                        $stmtUser->execute([$stripeCustomerId, $subscriptionId]);
+                        $userRow = $stmtUser->fetch(PDO::FETCH_ASSOC);
+
+                        if ($userRow) {
+                            $cycle = strtolower((string)($userRow['billing_cycle'] ?? 'monthly'));
+                            $periodStart = date('Y-m-d H:i:s');
+                            $periodEnd = ($cycle === 'yearly')
+                                ? date('Y-m-d H:i:s', strtotime('+1 year'))
+                                : date('Y-m-d H:i:s', strtotime('+1 month'));
+
+                            $amountPaid = isset($invoice['amount_paid'])
+                                ? round(((float)$invoice['amount_paid']) / 100, 2)
+                                : (float)($userRow['price'] ?? 0.00);
+                            $currency = strtoupper((string)($invoice['currency'] ?? 'EUR'));
+
+                            $stmtUpd = $db->prepare("UPDATE users SET is_premium = 1, current_period_end = ? WHERE id = ?");
+                            $stmtUpd->execute([$periodEnd, $userRow['id']]);
+
+                            PaymentTransaction::record([
+                                'user_id'                => (int)$userRow['id'],
+                                'plan_id'                => (int)$userRow['plan_id'],
+                                'transaction_type'       => 'subscription',
+                                'description'            => ($userRow['plan_name'] ?? 'Subscription') . ' Renewal (' . ucfirst($cycle) . ')',
+                                'gateway'                => 'stripe',
+                                'gateway_transaction_id' => $invoiceId,
+                                'amount'                 => $amountPaid,
+                                'currency'               => $currency,
+                                'billing_cycle'          => $cycle,
+                                'period_start'           => $periodStart,
+                                'period_end'             => $periodEnd,
+                                'status'                 => 'paid'
+                            ]);
                         }
                     }
                     break;
@@ -103,7 +217,9 @@ class WebhookController {
                     if (!empty($stripeCustomerId)) {
                         $stmt = $db->prepare("
                             UPDATE users 
-                            SET plan_id = 1, 
+                            SET plan_id = 1,
+                                is_premium = 0,
+                                current_period_end = NULL,
                                 stripe_subscription_id = NULL 
                             WHERE stripe_customer_id = :customer_id
                         ");
