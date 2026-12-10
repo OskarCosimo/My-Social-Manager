@@ -75,6 +75,22 @@ class ChannelAutomationController {
     }
 
     /**
+     * Extract and validate YouTube content type filter ('all', 'videos', 'shorts')
+     */
+    private function extractYoutubeContentType(array $post, bool $isYoutube): string {
+        if (!$isYoutube) {
+            return 'all';
+        }
+
+        $contentType = trim((string)($post['youtube_content_type'] ?? 'all'));
+        if (!in_array($contentType, ['all', 'shorts', 'videos'], true)) {
+            return 'all';
+        }
+
+        return $contentType;
+    }
+
+    /**
      * Add a new channel automation
      */
     public function add(): void {
@@ -104,6 +120,7 @@ class ChannelAutomationController {
         $sourceAccountId = null;
         $sourceIdentifier = null;
         $sourceTitle = '';
+        $isYoutube = false;
 
         if ($sourceType === 'youtube_url') {
             $rawUrl = trim($_POST['youtube_url'] ?? '');
@@ -122,6 +139,7 @@ class ChannelAutomationController {
 
             $sourceIdentifier = $channelId;
             $sourceTitle = "YouTube: " . htmlspecialchars($rawUrl);
+            $isYoutube = true;
         } else {
             $sourceAccountId = (int)($_POST['source_account_id'] ?? 0);
             $account = SocialAccount::getAccountById($sourceAccountId, $userId);
@@ -140,6 +158,7 @@ class ChannelAutomationController {
 
             $sourceTitle = ucfirst(str_replace('_', ' ', $account['plugin_id'])) . " - " . $account['platform_name'];
             $sourceIdentifier = (string)$account['platform_user_id'];
+            $isYoutube = ($account['plugin_id'] === 'youtube');
 
             // ANTI-LOOP: Filter out the source account from target accounts
             $targetAccounts = array_filter($targetAccounts, function($id) use ($sourceAccountId) {
@@ -153,6 +172,8 @@ class ChannelAutomationController {
             exit;
         }
 
+        $youtubeContentType = $this->extractYoutubeContentType($_POST, $isYoutube);
+
         ChannelAutomation::add(
             $userId,
             $sourceType,
@@ -165,12 +186,13 @@ class ChannelAutomationController {
             $randomRepostEnabled,
             $randomRepostLimit,
             $filterKeywords,
-            $filterPlaylistId,
+            $isYoutube ? $filterPlaylistId : null,
             $aiSettings['ai_enabled'],
             $aiSettings['ai_prompt'],
             $aiSettings['ai_detail_level'],
             $aiSettings['ai_max_tokens'],
-            $aiSettings['ai_max_chars']
+            $aiSettings['ai_max_chars'],
+            $youtubeContentType
         );
 
         $_SESSION['success'] = "Channel automation added successfully! Anti-loop guards and filters are active.";
@@ -202,6 +224,12 @@ class ChannelAutomationController {
             exit;
         }
 
+        $isYoutube = ($existing['source_type'] === 'youtube_url');
+        if (!$isYoutube && !empty($existing['source_account_id'])) {
+            $srcAccount = SocialAccount::getAccountById((int)$existing['source_account_id'], $userId);
+            $isYoutube = (($srcAccount['plugin_id'] ?? '') === 'youtube');
+        }
+
         if (!empty($existing['source_account_id'])) {
             $srcId = (int)$existing['source_account_id'];
             $targetAccounts = array_filter($targetAccounts, function($accId) use ($srcId) {
@@ -215,6 +243,8 @@ class ChannelAutomationController {
             exit;
         }
 
+        $youtubeContentType = $this->extractYoutubeContentType($_POST, $isYoutube);
+
         ChannelAutomation::update(
             $id,
             $userId,
@@ -224,12 +254,13 @@ class ChannelAutomationController {
             $randomRepostEnabled,
             $randomRepostLimit,
             $filterKeywords,
-            $filterPlaylistId,
+            $isYoutube ? $filterPlaylistId : null,
             $aiSettings['ai_enabled'],
             $aiSettings['ai_prompt'],
             $aiSettings['ai_detail_level'],
             $aiSettings['ai_max_tokens'],
-            $aiSettings['ai_max_chars']
+            $aiSettings['ai_max_chars'],
+            $youtubeContentType
         );
 
         $_SESSION['success'] = "Channel automation updated successfully.";
