@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/RssController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/RssFeed.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/Group.php';
@@ -16,7 +17,8 @@ class RssController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_rss');
+        $userId = Workspace::getWorkspaceUserId();
         
         $feeds = RssFeed::getUserFeeds($userId);
         $connectedAccounts = SocialAccount::getUserAccounts($userId);
@@ -25,10 +27,10 @@ class RssController {
         $groupModel = new \App\Models\Group($db);
         $groups = $groupModel->getUserGroups($userId);
 
-        // Fetch user mailing lists
+        // Fetch workspace owner mailing lists
         $mailingLists = MailingList::getUserLists($userId);
 
-        // Fetch dynamic plan limits directly from DB
+        // Fetch dynamic workspace owner plan limits directly from DB
         $limits = UsageManager::getUserLimits($userId);
 
         require_once __DIR__ . '/../Views/rss/index.php';
@@ -70,7 +72,9 @@ class RssController {
     public function add(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_rss');
+        $userId = Workspace::getWorkspaceUserId();
+
         $feedUrl = filter_var($_POST['feed_url'] ?? '', FILTER_SANITIZE_URL);
         $targetAccounts = $_POST['target_accounts'] ?? [];
         $targetMailingLists = $_POST['target_mailing_lists'] ?? [];
@@ -82,24 +86,29 @@ class RssController {
 
         $aiSettings = $this->extractAiSettings($_POST);
 
+        // Validate that selected social accounts belong to the workspace owner
+        $ownerAccounts = SocialAccount::getUserAccounts($userId);
+        $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+
         // Merge social accounts and mailing lists into target_accounts
         $mergedTargets = [];
-        foreach ($targetAccounts as $accId) {
-            if (!empty($accId)) {
-                $mergedTargets[] = (int)$accId;
+        foreach ((array)$targetAccounts as $accId) {
+            $intId = (int)$accId;
+            if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                $mergedTargets[] = $intId;
             }
         }
-        foreach ($targetMailingLists as $mlId) {
+        foreach ((array)$targetMailingLists as $mlId) {
             if (!empty($mlId)) {
                 $mergedTargets[] = 'ml_' . (int)$mlId;
             }
         }
 
-        // Check user's current number of feeds
+        // Check workspace's current number of feeds
         $existingFeeds = RssFeed::getUserFeeds($userId);
         $currentFeedCount = count($existingFeeds);
 
-        // Fetch user limits
+        // Fetch workspace owner limits
         $limits = UsageManager::getUserLimits($userId);
         $limit = (int)($limits['max_rss_feeds'] ?? 5);
 
@@ -142,7 +151,9 @@ class RssController {
     public function update(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_rss');
+        $userId = Workspace::getWorkspaceUserId();
+
         $feedId = (int)($_POST['feed_id'] ?? 0);
         $feedUrl = filter_var($_POST['feed_url'] ?? '', FILTER_SANITIZE_URL);
         $targetAccounts = $_POST['target_accounts'] ?? [];
@@ -155,14 +166,19 @@ class RssController {
 
         $aiSettings = $this->extractAiSettings($_POST);
 
+        // Validate that selected social accounts belong to the workspace owner
+        $ownerAccounts = SocialAccount::getUserAccounts($userId);
+        $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+
         // Merge social accounts and mailing lists
         $mergedTargets = [];
-        foreach ($targetAccounts as $accId) {
-            if (!empty($accId)) {
-                $mergedTargets[] = (int)$accId;
+        foreach ((array)$targetAccounts as $accId) {
+            $intId = (int)$accId;
+            if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                $mergedTargets[] = $intId;
             }
         }
-        foreach ($targetMailingLists as $mlId) {
+        foreach ((array)$targetMailingLists as $mlId) {
             if (!empty($mlId)) {
                 $mergedTargets[] = 'ml_' . (int)$mlId;
             }
@@ -202,7 +218,8 @@ class RssController {
     public function delete(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_rss');
+        $userId = Workspace::getWorkspaceUserId();
         $feedId = (int)($_POST['feed_id'] ?? 0);
 
         if ($feedId > 0) {
