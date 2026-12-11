@@ -3,10 +3,13 @@
 if (!isset($_SESSION['user_id'])) exit;
 
 require_once __DIR__ . '/../../Core/Config.php';
+require_once __DIR__ . '/../../Core/Workspace.php';
 
 $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? (class_exists('Config') ? Config::DEFAULT_LANG : 'en');
 $validToken  = "rh4h45yh4hyà4y]hà45yhà45yh4r5thyò4r@5thyàòe4r5thye4r5thygòe4r5ty#hge5r";
-$currentUserId = (int)$_SESSION['user_id'];
+$currentUserId = Workspace::getWorkspaceUserId();
+$canUpload = Workspace::can('filemanager_upload');
+$canDelete = Workspace::can('filemanager_delete');
 ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($currentLang) ?>">
@@ -203,7 +206,7 @@ $currentUserId = (int)$_SESSION['user_id'];
 
     <script>
     const appBaseUrl = '<?= rtrim(Config::APP_URL, "/") ?>';
-    const currentUserId = '<?= $currentUserId ?>';
+    const currentUserId = '<?= (int)$currentUserId ?>';
     let currentPreviewFile = null;
 
     // Build public file URL including current subdirectory path if present
@@ -328,16 +331,16 @@ $currentUserId = (int)$_SESSION['user_id'];
         maxFileSize: '524288000', // 500MB in bytes
         chunkSize: 1048576,        // 1MB chunks
 
-        // Feature toggles
+        // Feature toggles enforced per workspace role
         features: {
-            upload: true,
+            upload: <?= $canUpload ? 'true' : 'false' ?>,
             download: true,
-            delete: true,
-            rename: true,
-            copy: true,
-            cut: true,
-            paste: true,
-            mkdir: true,
+            delete: <?= $canDelete ? 'true' : 'false' ?>,
+            rename: <?= $canDelete ? 'true' : 'false' ?>,
+            copy: <?= $canUpload ? 'true' : 'false' ?>,
+            cut: <?= $canDelete ? 'true' : 'false' ?>,
+            paste: <?= $canUpload ? 'true' : 'false' ?>,
+            mkdir: <?= $canUpload ? 'true' : 'false' ?>,
             search: true,
             info: true,
             contextMenu: true
