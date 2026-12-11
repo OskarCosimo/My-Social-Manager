@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/MailingListController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/MailingList.php';
 require_once __DIR__ . '/../Models/SystemSetting.php';
 require_once __DIR__ . '/../Models/User.php';
@@ -17,10 +18,11 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
         $lists = MailingList::getUserLists($userId);
 
-        // Fetch user limits and usage data using UsageManager (same as DashboardController)
+        // Fetch workspace owner limits and usage data using UsageManager
         $limits = UsageManager::getUserLimits($userId);
         
         // Add current mailing lists count
@@ -35,7 +37,8 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
         $list = MailingList::getById($listId, $userId);
 
         if (!$list) {
@@ -55,7 +58,8 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
         $subscriberId = (int)($_POST['subscriber_id'] ?? 0);
         $listId = (int)($_POST['list_id'] ?? 0);
 
@@ -74,7 +78,8 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
         $subscriberId = (int)($_POST['subscriber_id'] ?? 0);
         $listId = (int)($_POST['list_id'] ?? 0);
 
@@ -93,7 +98,10 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
+        $isTeamMode = Workspace::isTeamWorkspace();
+
         $name = trim($_POST['name'] ?? '');
         $requireConfirmation = isset($_POST['require_confirmation']) && $_POST['require_confirmation'] === '1';
 
@@ -114,6 +122,13 @@ class MailingListController {
         }
 
         if ($isPaid) {
+            // Prevent collaborators from altering the workspace owner's payout credentials
+            if ($isTeamMode) {
+                $owner = User::findById($userId);
+                $creatorStripeId = (string)($owner['creator_stripe_account_id'] ?? '');
+                $creatorPaypalEmail = (string)($owner['creator_paypal_email'] ?? '');
+            }
+
             if ($price <= 0) {
                 $_SESSION['error'] = "Price must be greater than zero for paid mailing lists.";
                 header('Location: /mailinglists');
@@ -122,25 +137,31 @@ class MailingListController {
 
             if ($paymentGateway === 'stripe') {
                 if (empty($creatorStripeId) || !preg_match('/^acct_[a-zA-Z0-9]+$/', $creatorStripeId)) {
-                    $_SESSION['error'] = "Invalid Stripe Connected Account ID. It must start with 'acct_'.";
+                    $_SESSION['error'] = $isTeamMode
+                        ? "The workspace owner must configure their Stripe Connected Account ID before creating paid mailing lists."
+                        : "Invalid Stripe Connected Account ID. It must start with 'acct_'.";
                     header('Location: /mailinglists');
                     exit;
                 }
             }
 
             if ($paymentGateway === 'paypal' && (empty($creatorPaypalEmail) || !filter_var($creatorPaypalEmail, FILTER_VALIDATE_EMAIL))) {
-                $_SESSION['error'] = "A valid PayPal Email address is required for paid mailing lists using PayPal.";
+                $_SESSION['error'] = $isTeamMode
+                    ? "The workspace owner must configure their PayPal Payout Email before creating paid mailing lists."
+                    : "A valid PayPal Email address is required for paid mailing lists using PayPal.";
                 header('Location: /mailinglists');
                 exit;
             }
 
-            $db = Database::getInstance();
-            if ($paymentGateway === 'stripe') {
-                $stmt = $db->prepare("UPDATE users SET creator_stripe_account_id = ? WHERE id = ?");
-                $stmt->execute([$creatorStripeId, $userId]);
-            } elseif ($paymentGateway === 'paypal') {
-                $stmt = $db->prepare("UPDATE users SET creator_paypal_email = ? WHERE id = ?");
-                $stmt->execute([$creatorPaypalEmail, $userId]);
+            if (!$isTeamMode) {
+                $db = Database::getInstance();
+                if ($paymentGateway === 'stripe') {
+                    $stmt = $db->prepare("UPDATE users SET creator_stripe_account_id = ? WHERE id = ?");
+                    $stmt->execute([$creatorStripeId, $userId]);
+                } elseif ($paymentGateway === 'paypal') {
+                    $stmt = $db->prepare("UPDATE users SET creator_paypal_email = ? WHERE id = ?");
+                    $stmt->execute([$creatorPaypalEmail, $userId]);
+                }
             }
         }
 
@@ -167,7 +188,10 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
+        $isTeamMode = Workspace::isTeamWorkspace();
+
         $listId = (int)($_POST['list_id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
         $requireConfirmation = isset($_POST['require_confirmation']) && $_POST['require_confirmation'] === '1';
@@ -196,6 +220,12 @@ class MailingListController {
         }
 
         if ($isPaid) {
+            if ($isTeamMode) {
+                $owner = User::findById($userId);
+                $creatorStripeId = (string)($owner['creator_stripe_account_id'] ?? '');
+                $creatorPaypalEmail = (string)($owner['creator_paypal_email'] ?? '');
+            }
+
             if ($price <= 0) {
                 $_SESSION['error'] = "Price must be greater than zero for paid mailing lists.";
                 header('Location: /mailinglists');
@@ -204,25 +234,31 @@ class MailingListController {
 
             if ($paymentGateway === 'stripe') {
                 if (empty($creatorStripeId) || !preg_match('/^acct_[a-zA-Z0-9]+$/', $creatorStripeId)) {
-                    $_SESSION['error'] = "Invalid Stripe Connected Account ID. It must start with 'acct_'.";
+                    $_SESSION['error'] = $isTeamMode
+                        ? "The workspace owner must configure their Stripe Connected Account ID first."
+                        : "Invalid Stripe Connected Account ID. It must start with 'acct_'.";
                     header('Location: /mailinglists');
                     exit;
                 }
             }
 
             if ($paymentGateway === 'paypal' && (empty($creatorPaypalEmail) || !filter_var($creatorPaypalEmail, FILTER_VALIDATE_EMAIL))) {
-                $_SESSION['error'] = "A valid PayPal Email address is required for paid mailing lists using PayPal.";
+                $_SESSION['error'] = $isTeamMode
+                    ? "The workspace owner must configure their PayPal Payout Email first."
+                    : "A valid PayPal Email address is required for paid mailing lists using PayPal.";
                 header('Location: /mailinglists');
                 exit;
             }
 
-            $db = Database::getInstance();
-            if ($paymentGateway === 'stripe') {
-                $stmt = $db->prepare("UPDATE users SET creator_stripe_account_id = ? WHERE id = ?");
-                $stmt->execute([$creatorStripeId, $userId]);
-            } elseif ($paymentGateway === 'paypal') {
-                $stmt = $db->prepare("UPDATE users SET creator_paypal_email = ? WHERE id = ?");
-                $stmt->execute([$creatorPaypalEmail, $userId]);
+            if (!$isTeamMode) {
+                $db = Database::getInstance();
+                if ($paymentGateway === 'stripe') {
+                    $stmt = $db->prepare("UPDATE users SET creator_stripe_account_id = ? WHERE id = ?");
+                    $stmt->execute([$creatorStripeId, $userId]);
+                } elseif ($paymentGateway === 'paypal') {
+                    $stmt = $db->prepare("UPDATE users SET creator_paypal_email = ? WHERE id = ?");
+                    $stmt->execute([$creatorPaypalEmail, $userId]);
+                }
             }
         }
 
@@ -239,7 +275,8 @@ class MailingListController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
         $listId = (int)($_POST['list_id'] ?? 0);
 
         if ($listId > 0) {
