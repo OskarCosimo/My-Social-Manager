@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/ChannelAutomationController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/ChannelAutomation.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/Group.php';
@@ -30,7 +31,8 @@ class ChannelAutomationController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_channel_automations');
+        $userId = Workspace::getWorkspaceUserId();
         $db = Database::getInstance();
 
         $automations = ChannelAutomation::getUserAutomations($userId);
@@ -96,7 +98,8 @@ class ChannelAutomationController {
     public function add(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_channel_automations');
+        $userId = Workspace::getWorkspaceUserId();
 
         if (!UsageManager::canAddChannelAutomation($userId)) {
             $_SESSION['error'] = "You have reached the maximum number of Channel Automations allowed by your plan.";
@@ -105,7 +108,18 @@ class ChannelAutomationController {
         }
 
         $sourceType = $_POST['source_type'] ?? 'connected_account';
-        $targetAccounts = $_POST['target_accounts'] ?? [];
+        $rawTargetAccounts = $_POST['target_accounts'] ?? [];
+
+        // Validate target accounts belong to the workspace owner
+        $ownerAccounts = SocialAccount::getUserAccounts($userId);
+        $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+        $targetAccounts = [];
+        foreach ((array)$rawTargetAccounts as $accId) {
+            $intId = (int)$accId;
+            if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                $targetAccounts[] = $intId;
+            }
+        }
 
         $intervalHours       = max(1, min(24, (int)($_POST['post_interval_hours'] ?? 1)));
         $onlyNewItems        = isset($_POST['only_new_items']) ? 1 : 0;
@@ -203,9 +217,22 @@ class ChannelAutomationController {
     public function update(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_channel_automations');
+        $userId = Workspace::getWorkspaceUserId();
+
         $id = (int)($_POST['automation_id'] ?? 0);
-        $targetAccounts = $_POST['target_accounts'] ?? [];
+        $rawTargetAccounts = $_POST['target_accounts'] ?? [];
+
+        // Validate target accounts belong to the workspace owner
+        $ownerAccounts = SocialAccount::getUserAccounts($userId);
+        $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+        $targetAccounts = [];
+        foreach ((array)$rawTargetAccounts as $accId) {
+            $intId = (int)$accId;
+            if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                $targetAccounts[] = $intId;
+            }
+        }
 
         $intervalHours       = max(1, min(24, (int)($_POST['post_interval_hours'] ?? 1)));
         $onlyNewItems        = isset($_POST['only_new_items']) ? 1 : 0;
@@ -271,7 +298,8 @@ class ChannelAutomationController {
     public function delete(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_channel_automations');
+        $userId = Workspace::getWorkspaceUserId();
         $id = (int)($_POST['automation_id'] ?? 0);
 
         if ($id > 0 && ChannelAutomation::delete($id, $userId)) {
