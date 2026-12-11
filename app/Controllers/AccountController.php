@@ -2,6 +2,7 @@
 // app/Controllers/AccountController.php
 
 require_once __DIR__ . '/../Core/PluginManager.php';
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Core/Database.php';
@@ -11,7 +12,7 @@ require_once __DIR__ . '/../Services/MyetvOptionsService.php';
 class AccountController {
     
     /**
-     * Render the user social accounts management page
+     * Render the user social accounts management page (Owner / Administrator only)
      */
     public function index(): void {
         if (!isset($_SESSION['user_id'])) {
@@ -19,7 +20,8 @@ class AccountController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_accounts');
+        $userId = Workspace::getWorkspaceUserId();
 
         $limits = UsageManager::getUserLimits($userId);
         $connectedAccounts = SocialAccount::getUserAccounts($userId);
@@ -108,7 +110,9 @@ class AccountController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_accounts');
+        $userId = Workspace::getWorkspaceUserId();
+
         $accountId = (int)($_POST['account_id'] ?? 0);
         $defaultMedia = trim($_POST['default_media'] ?? '');
 
@@ -137,7 +141,9 @@ class AccountController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_accounts');
+        $userId = Workspace::getWorkspaceUserId();
+
         $accountId = (int)($_POST['account_id'] ?? 0);
 
         if ($accountId <= 0) {
@@ -205,9 +211,10 @@ class AccountController {
             exit;
         }
 
+        Workspace::requirePermission('manage_accounts', '/dashboard', true);
         header('Content-Type: application/json');
 
-        $userId = (int)$_SESSION['user_id'];
+        $userId = Workspace::getWorkspaceUserId();
         $accountId = (int)($_POST['account_id'] ?? 0);
 
         $account = SocialAccount::getAccountById($accountId, $userId);
@@ -251,7 +258,8 @@ class AccountController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_accounts');
+        $userId = Workspace::getWorkspaceUserId();
     
         if (!UsageManager::canAddAccount($userId)) {
             $_SESSION['error'] = "You have reached the maximum number of accounts for your plan. Please upgrade.";
@@ -290,8 +298,9 @@ class AccountController {
             exit;
         }
         
+        Workspace::requirePermission('manage_accounts');
         $accountId = (int)($_POST['account_id'] ?? 0);
-        $userId = (int)$_SESSION['user_id'];
+        $userId = Workspace::getWorkspaceUserId();
         
         $db = Database::getInstance();
         $stmt = $db->prepare("DELETE FROM social_accounts WHERE id = ? AND user_id = ?");
