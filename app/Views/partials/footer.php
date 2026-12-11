@@ -4,6 +4,7 @@
 require_once __DIR__ . '/../../Models/SystemSetting.php';
 require_once __DIR__ . '/../../Models/User.php';
 require_once __DIR__ . '/../../Models/Plan.php';
+require_once __DIR__ . '/../../Core/Workspace.php';
 
 // Fetch custom footer scripts and ads
 $customFooterScripts = SystemSetting::get('custom_footer_script') ?? '';
@@ -44,7 +45,8 @@ $showAds = true;
 
 if ($adsFreeOnly === '1') {
     if (isset($_SESSION['user_id'])) {
-        $userPlan = Plan::getByUserId((int)$_SESSION['user_id']);
+        $effectiveUserId = Workspace::getWorkspaceUserId();
+        $userPlan = Plan::getByUserId($effectiveUserId);
         
         if ($userPlan && isset($userPlan['price']) && (float)$userPlan['price'] > 0) {
             $showAds = false;
