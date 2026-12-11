@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/DashboardController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Models/Plan.php';
 require_once __DIR__ . '/../Models/MailingList.php';
@@ -16,12 +17,13 @@ class DashboardController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        $workspaceContext = Workspace::getContext();
+        $userId = (int)$workspaceContext['workspace_user_id'];
         
-        // Fetch the user's current limits and usage data
+        // Fetch the active workspace owner's limits and usage data
         $limits = UsageManager::getUserLimits($userId);
         
-        // Fetch current mailing list count for this user
+        // Fetch current mailing list count for this workspace
         $userLists = MailingList::getUserLists($userId);
         $limits['current_mailing_lists'] = count($userLists);
 
@@ -32,7 +34,6 @@ class DashboardController {
         $paymentStatus = $_GET['payment'] ?? '';
         if ($paymentStatus === 'success') {
             $_SESSION['success'] = "Payment successful! Your plan has been upgraded.";
-            // Redirect to clean the URL
             header('Location: /dashboard');
             exit;
         } elseif ($paymentStatus === 'cancelled') {
@@ -41,8 +42,6 @@ class DashboardController {
             exit;
         }
 
-        // Fetch translations if we are implementing the multi-language system now
-        // For now, we will pass some basic variables to the view
         $userEmail = $_SESSION['user_email'] ?? 'User';
 
         require_once __DIR__ . '/../Views/dashboard/index.php';
