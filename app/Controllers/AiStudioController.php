@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/AiStudioController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/AiCampaign.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
@@ -20,13 +21,14 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio');
+        $userId = Workspace::getWorkspaceUserId();
         $db = Database::getInstance(); 
         
         $accounts = SocialAccount::getUserAccounts($userId);
         $aiLimits = UsageManager::getAiLimits($userId);
 
-        // Fetch user mailing lists
+        // Fetch workspace owner mailing lists
         $mailingLists = MailingList::getUserLists($userId);
 
         // AI Credits Quota for top banner
@@ -35,11 +37,11 @@ class AiStudioController {
         $aiCreditsBalance = (int)($aiLimits['ai_credits_balance'] ?? 0);
         $aiPercent = ($aiCreditsMonth > 0) ? (int)min(100, round(($aiCreditsUsed / $aiCreditsMonth) * 100)) : 0;
 
-        // User target groups
+        // Workspace target groups
         $groupModel = new \App\Models\Group($db);
         $groups = $groupModel->getUserGroups($userId);
 
-        // All user campaigns (with published & scheduled counters)
+        // All workspace campaigns (with published & scheduled counters)
         $campaigns = AiCampaign::getByUserId($userId);
 
         require_once __DIR__ . '/../Views/ai_studio/index.php';
@@ -138,10 +140,17 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio');
+        $userId = Workspace::getWorkspaceUserId();
         
         $prompt = trim($_POST['prompt'] ?? '');
-        $selectedAccounts = array_map('intval', $_POST['accounts'] ?? []);
+        $rawSelectedAccounts = array_map('intval', $_POST['accounts'] ?? []);
+
+        // Validate accounts belong to workspace owner
+        $ownerAccounts = SocialAccount::getUserAccounts($userId);
+        $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+        $selectedAccounts = array_values(array_filter($rawSelectedAccounts, fn($id) => $id > 0 && isset($ownerAccountMap[$id])));
+
         $scheduleSettings = $this->extractScheduleSettings($_POST);
 
         if (empty($prompt) || (empty($selectedAccounts) && empty($scheduleSettings['target_mailing_lists']))) {
@@ -192,7 +201,9 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio');
+        $userId = Workspace::getWorkspaceUserId();
+
         $campaignId = (int)($_POST['campaign_id'] ?? 0);
         $prompt = trim($_POST['prompt'] ?? '');
         $status = $_POST['status'] ?? 'active';
@@ -254,7 +265,8 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio');
+        $userId = Workspace::getWorkspaceUserId();
         $campaignId = (int)($_POST['campaign_id'] ?? 0);
 
         if ($campaignId <= 0) {
@@ -286,7 +298,8 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio', '/dashboard', true);
+        $userId = Workspace::getWorkspaceUserId();
         $campaignId = (int)$campaignId;
 
         $db = Database::getInstance();
@@ -318,7 +331,8 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio', '/dashboard', true);
+        $userId = Workspace::getWorkspaceUserId();
         $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
         $postIds = $input['post_ids'] ?? [];
 
@@ -361,7 +375,8 @@ class AiStudioController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_studio', '/dashboard', true);
+        $userId = Workspace::getWorkspaceUserId();
         $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
         $campaignId = (int)($input['campaign_id'] ?? 0);
 
