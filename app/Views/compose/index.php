@@ -2,6 +2,16 @@
 // app/Views/compose/index.php
 if (!isset($_SESSION['user_id'])) exit;
 
+require_once __DIR__ . '/../../Core/Workspace.php';
+
+$workspaceContext = $workspaceContext ?? Workspace::getContext();
+$workspaceUserId  = (int)($workspaceContext['workspace_user_id'] ?? Workspace::getWorkspaceUserId());
+$isTeamMode       = !empty($workspaceContext['is_team']);
+$requiresApproval = $requiresApproval ?? !empty($workspaceContext['requires_approval']);
+$workspaceTimezone = $workspaceTimezone ?? Workspace::getTimezone();
+$canUseAiCompose  = $canUseAiCompose ?? Workspace::can('use_ai_compose');
+$canManageAccounts = $canManageAccounts ?? Workspace::can('manage_accounts');
+
 if (!function_exists('getProgressPercent')) {
     /**
      * Calculate progress percentage safely
@@ -39,10 +49,16 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
     <!-- Main content area taking up the remaining full width -->
     <main class="content-area w-100 p-4">
         
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
             <h1 class="h2 m-0 fw-bold text-body-emphasis d-inline-flex align-items-center gap-2">
                 <i class="bi bi-pencil-square text-primary"></i> <?= __('compose') ?>
             </h1>
+            <?php if ($isTeamMode): ?>
+                <span class="badge bg-warning text-dark px-3 py-2">
+                    <i class="bi bi-building me-1"></i>
+                    <?= htmlspecialchars($workspaceContext['owner_email'] ?? '') ?> (<?= htmlspecialchars(Workspace::getRoleLabel($workspaceContext['role'] ?? '')) ?>)
+                </span>
+            <?php endif; ?>
         </div>
 
         <?php if (isset($_SESSION['error'])): ?>
@@ -150,16 +166,18 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
                         </div>
                         <div class="card-body p-4">
                             
-                            <!-- AI Prompt Input Group -->
-                            <div class="input-group mb-4 shadow-sm rounded">
-                                <span class="input-group-text bg-body border-end-0 text-primary fs-5">
-                                    <i class="bi bi-robot"></i>
-                                </span>
-                                <input type="text" id="ai-prompt" class="form-control border-start-0 border-end-0 py-2" placeholder="<?= __('ai_prompt_placeholder') ?>">
-                                <button class="btn btn-primary px-4 fw-bold d-inline-flex align-items-center gap-1" type="button" id="btn-ai-generate">
-                                    <i class="bi bi-stars"></i> <?= __('generate') ?>
-                                </button>
-                            </div>
+                            <?php if ($canUseAiCompose): ?>
+                                <!-- AI Prompt Input Group -->
+                                <div class="input-group mb-4 shadow-sm rounded">
+                                    <span class="input-group-text bg-body border-end-0 text-primary fs-5">
+                                        <i class="bi bi-robot"></i>
+                                    </span>
+                                    <input type="text" id="ai-prompt" class="form-control border-start-0 border-end-0 py-2" placeholder="<?= __('ai_prompt_placeholder') ?>">
+                                    <button class="btn btn-primary px-4 fw-bold d-inline-flex align-items-center gap-1" type="button" id="btn-ai-generate">
+                                        <i class="bi bi-stars"></i> <?= __('generate') ?>
+                                    </button>
+                                </div>
+                            <?php endif; ?>
 
                             <!-- WYSIWYG Editor -->
                             <div class="mb-4">
@@ -234,9 +252,11 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
                                             <strong><?= __('no_accounts_found') ?></strong><br>
                                             <?= __('no_accounts_compose') ?>
                                         </p>
-                                        <a href="/accounts" class="btn btn-sm btn-primary fw-bold d-inline-flex align-items-center gap-1">
-                                            <i class="bi bi-link-45deg"></i> <?= __('connect_now') ?>
-                                        </a>
+                                        <?php if ($canManageAccounts): ?>
+                                            <a href="/accounts" class="btn btn-sm btn-primary fw-bold d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-link-45deg"></i> <?= __('connect_now') ?>
+                                            </a>
+                                        <?php endif; ?>
                                     </div>
                                 <?php else: ?>
                                     <div class="table-responsive bg-body-tertiary border rounded p-2 shadow-sm">
@@ -312,13 +332,25 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
                             </label>
                             <input type="datetime-local" name="scheduled_at" class="form-control form-control-lg shadow-sm mb-2">
                             <div class="text-body-secondary small text-center mb-4">
-                                <i class="bi bi-geo-alt"></i> <?= __('timezone_label') ?> <strong><?= htmlspecialchars($_SESSION['user_timezone'] ?? 'UTC') ?></strong> 
-                                (<a href="/settings" class="text-decoration-none"><?= __('change') ?></a>)
+                                <i class="bi bi-geo-alt"></i> <?= __('timezone_label') ?> <strong><?= htmlspecialchars($workspaceTimezone) ?></strong> 
+                                <?php if (!$isTeamMode): ?>
+                                    (<a href="/settings" class="text-decoration-none"><?= __('change') ?></a>)
+                                <?php endif; ?>
                             </div>
 
-                            <button type="submit" class="btn btn-success btn-lg w-100 fw-bold shadow d-inline-flex align-items-center justify-content-center gap-2" <?= (empty($connectedAccounts) && empty($mailingLists)) ? 'disabled' : '' ?>>
-                                <i class="bi bi-send-fill"></i> <?= __('publish_now') ?>
-                            </button>
+                            <?php if ($requiresApproval): ?>
+                                <div class="alert alert-warning small py-2 mb-3">
+                                    <i class="bi bi-shield-exclamation me-1"></i>
+                                    <?= __('team_approval_required_notice') ?? 'Your posts require approval before publishing.' ?>
+                                </div>
+                                <button type="submit" class="btn btn-warning text-dark btn-lg w-100 fw-bold shadow d-inline-flex align-items-center justify-content-center gap-2" <?= empty($connectedAccounts) ? 'disabled' : '' ?>>
+                                    <i class="bi bi-hourglass-split"></i> <?= __('team_submit_for_approval') ?? 'Submit for Approval' ?>
+                                </button>
+                            <?php else: ?>
+                                <button type="submit" class="btn btn-success btn-lg w-100 fw-bold shadow d-inline-flex align-items-center justify-content-center gap-2" <?= (empty($connectedAccounts) && empty($mailingLists)) ? 'disabled' : '' ?>>
+                                    <i class="bi bi-send-fill"></i> <?= __('publish_now') ?>
+                                </button>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -353,7 +385,7 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
 <script>
 document.addEventListener('DOMContentLoaded', function() {
 
-    const storageKey = 'compose_selected_accounts';
+    const storageKey = 'compose_selected_accounts_<?= $workspaceUserId ?>';
     const savedAccounts = JSON.parse(localStorage.getItem(storageKey)) || [];
     
     function updateSavedAccounts() {
@@ -477,7 +509,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const appBaseUrl = "<?= rtrim(Config::APP_URL, '/') ?>";
-    const currentUserId = <?= (int)($_SESSION['user_id'] ?? 0) ?>;
+    const currentUserId = <?= $workspaceUserId ?>;
 
     function addAttachmentToUI(fileUrl) {
         const list = document.getElementById('attachments-list');
