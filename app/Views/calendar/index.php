@@ -139,15 +139,18 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= __('close') ?? 'Close' ?>"></button>
             </div>
             <div class="modal-body">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
                         <!-- Plugin Name Badge with custom plugin color -->
                         <span class="badge fs-6 text-white px-3 py-2" id="modalPlugin"></span>
                         
                         <!-- Adaptive Background Status Badge -->
                         <span class="badge bg-body-secondary border fs-6 px-3 py-2 shadow-sm" id="modalStatus"></span>
                     </div>
-                    <small class="text-body-secondary fw-bold" id="modalDateText"></small>
+                    <div class="text-end">
+                        <small class="text-body-secondary fw-bold d-block" id="modalDateText"></small>
+                        <small class="text-body-secondary d-block" id="modalAuthorText"></small>
+                    </div>
                 </div>
 
                 <div id="viewModeBox" class="p-3 bg-body-tertiary rounded border">
@@ -166,18 +169,21 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
                 </div>
 
                 <div id="readOnlyNotice" class="alert alert-info mt-3 d-none mb-0">
-                    <i class="bi bi-info-circle me-1"></i> <?= __('post_already_published_notice') ?? 'This post has already been published and cannot be modified or deleted.' ?>
+                    <i class="bi bi-info-circle me-1"></i> <?= __('post_already_published_notice') ?? 'This post cannot be modified or deleted.' ?>
                 </div>
             </div>
 
             <div class="modal-footer justify-content-between">
                 <div>
-                    <div id="scheduledActions" class="d-none">
-                        <button type="button" class="btn btn-outline-danger" id="btnDeletePost">
+                    <div id="scheduledActions" class="d-none d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-danger d-none" id="btnDeletePost">
                             <i class="bi bi-trash3 me-1"></i> <?= __('delete_post') ?? 'Delete Post' ?>
                         </button>
-                        <button type="button" class="btn btn-outline-primary ms-2" id="btnEditPost">
+                        <button type="button" class="btn btn-outline-primary d-none" id="btnEditPost">
                             <i class="bi bi-pencil me-1"></i> <?= __('edit_post') ?? 'Edit Post' ?>
+                        </button>
+                        <button type="button" class="btn btn-success fw-bold d-none" id="btnApprovePost">
+                            <i class="bi bi-check2-circle me-1"></i> <?= __('team_approve_schedule_btn') ?? 'Approve & Schedule' ?>
                         </button>
                     </div>
 
@@ -214,10 +220,12 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
         const savedView = localStorage.getItem('fc_current_view') || 'dayGridMonth';
 
         // Translated status labels
-        const labelPublished = "<?= addslashes(__('stat_published') ?? 'Published') ?>";
-        const labelFailed    = "<?= addslashes(__('stat_failed') ?? 'Failed') ?>";
-        const labelScheduled = "<?= addslashes(__('stat_scheduled') ?? 'Scheduled') ?>";
-        const labelPlugin    = "<?= addslashes(__('plugin') ?? 'Plugin') ?>";
+        const labelPublished       = "<?= addslashes(__('stat_published') ?? 'Published') ?>";
+        const labelFailed          = "<?= addslashes(__('stat_failed') ?? 'Failed') ?>";
+        const labelScheduled       = "<?= addslashes(__('stat_scheduled') ?? 'Scheduled') ?>";
+        const labelPendingApproval = "<?= addslashes(__('team_pending_approval_status') ?? 'Pending Approval') ?>";
+        const labelPlugin          = "<?= addslashes(__('plugin') ?? 'Plugin') ?>";
+        const labelAuthorPrefix    = "<?= addslashes(__('team_post_author') ?? 'Author:') ?>";
 
         // Initialize FullCalendar instance with active locale
         const calendar = new FullCalendar.Calendar(calendarEl, {
@@ -268,6 +276,8 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
                     statusIconHtml = '<span class="fc-status-icon">✅</span>';
                 } else if (props.statusRaw === 'failed') {
                     statusIconHtml = '<span class="fc-status-icon">❌</span>';
+                } else if (props.statusRaw === 'pending_approval') {
+                    statusIconHtml = '<span class="fc-status-icon">🟠</span>';
                 }
 
                 // 1. LIST VIEWS: Extended inline layout with full plugin badge, date, time and status
@@ -330,6 +340,9 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
                 } else if (props.statusRaw === 'failed') {
                     statusBadge.innerHTML = '❌ ' + labelFailed;
                     statusBadge.className = 'badge bg-danger-subtle border border-danger text-danger fs-6 px-3 py-2 shadow-sm';
+                } else if (props.statusRaw === 'pending_approval') {
+                    statusBadge.innerHTML = '🟠 ' + labelPendingApproval;
+                    statusBadge.className = 'badge bg-warning-subtle border border-warning text-warning-emphasis fs-6 px-3 py-2 shadow-sm';
                 } else {
                     statusBadge.innerHTML = '⏳ ' + labelScheduled;
                     statusBadge.className = 'badge bg-primary-subtle border border-primary text-primary fs-6 px-3 py-2 shadow-sm';
@@ -342,11 +355,21 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
 
                 document.getElementById('modalContent').innerHTML = props.fullContent;
                 document.getElementById('modalDateText').innerText = props.scheduledFor || '';
+                document.getElementById('modalAuthorText').innerText = props.authorEmail ? (labelAuthorPrefix + ' ' + props.authorEmail) : '';
 
                 // Reset view/edit UI state
                 switchViewMode('view');
 
-                if (props.statusRaw === 'scheduled') {
+                const btnDelete = document.getElementById('btnDeletePost');
+                const btnEdit = document.getElementById('btnEditPost');
+                const btnApprove = document.getElementById('btnApprovePost');
+                const hasAnyAction = Boolean(props.canDelete || props.canEdit || props.canApprove);
+
+                btnDelete.classList.toggle('d-none', !props.canDelete);
+                btnEdit.classList.toggle('d-none', !props.canEdit);
+                btnApprove.classList.toggle('d-none', !props.canApprove);
+
+                if (hasAnyAction) {
                     document.getElementById('scheduledActions').classList.remove('d-none');
                     document.getElementById('readOnlyNotice').classList.add('d-none');
                 } else {
@@ -389,6 +412,41 @@ $currentLang = $_COOKIE['lang'] ?? $_SESSION['app_language'] ?? Config::DEFAULT_
 
         document.getElementById('btnCancelEdit').addEventListener('click', function() {
             switchViewMode('view');
+        });
+
+        // Approve Pending Post AJAX
+        document.getElementById('btnApprovePost').addEventListener('click', async function() {
+            if (!currentEvent) return;
+
+            const postId = currentEvent.extendedProps.postId;
+            const formData = new FormData();
+            formData.append('id', postId);
+
+            try {
+                const response = await fetch('/calendar/approve', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    currentEvent.setExtendedProp('statusRaw', 'scheduled');
+                    currentEvent.setExtendedProp('status', 'Scheduled');
+                    currentEvent.setExtendedProp('canApprove', false);
+                    const pluginColor = currentEvent.extendedProps.pluginColor || '#6c757d';
+                    currentEvent.setProp('backgroundColor', pluginColor);
+                    currentEvent.setProp('borderColor', pluginColor);
+
+                    const statusBadge = document.getElementById('modalStatus');
+                    statusBadge.innerHTML = '⏳ ' + labelScheduled;
+                    statusBadge.className = 'badge bg-primary-subtle border border-primary text-primary fs-6 px-3 py-2 shadow-sm';
+                    document.getElementById('btnApprovePost').classList.add('d-none');
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch (err) {
+                alert("Failed to approve post. Connection error.");
+            }
         });
 
         // Delete Post AJAX
