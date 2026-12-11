@@ -3,9 +3,15 @@
 $activeMenu = $activeMenu ?? '';
 $userRole = $_SESSION['user_role'] ?? 'user';
 
-// Ensure SystemSetting is loaded
+// Ensure SystemSetting, Workspace, and Team are loaded
 if (!class_exists('SystemSetting')) {
     require_once __DIR__ . '/../../Models/SystemSetting.php';
+}
+if (!class_exists('Workspace')) {
+    require_once __DIR__ . '/../../Core/Workspace.php';
+}
+if (!class_exists('Team')) {
+    require_once __DIR__ . '/../../Models/Team.php';
 }
 
 // Fetch configured logo or fallback to default /public/assets/images/mysocialmanager_logo.png
@@ -14,6 +20,17 @@ $appLogoUrl = !empty($customLogo) ? $customLogo : '/public/assets/images/mysocia
 
 // Check if admin chose to hide the sidebar logo
 $hideSidebarLogo = (SystemSetting::get('hide_sidebar_logo') ?? '0') === '1';
+
+// Resolve active workspace context and pending team invites count
+$wsContext = isset($_SESSION['user_id']) ? Workspace::getContext() : ['is_team' => false, 'role' => 'administrator', 'owner_email' => ''];
+$pendingInvitesCount = 0;
+if (isset($_SESSION['user_id']) && !empty($_SESSION['user_email'])) {
+    try {
+        $pendingInvitesCount = count(Team::getPendingInvitesForUser((int)$_SESSION['user_id'], (string)$_SESSION['user_email']));
+    } catch (\Throwable $e) {
+        $pendingInvitesCount = 0;
+    }
+}
 ?>
 <style>
     /* Base Sidebar Styles */
@@ -83,7 +100,8 @@ $hideSidebarLogo = (SystemSetting::get('hide_sidebar_logo') ?? '0') === '1';
     /* Elements to hide/adjust when collapsed */
     #main-sidebar.collapsed .menu-text,
     #main-sidebar.collapsed .sidebar-heading,
-    #main-sidebar.collapsed .app-title { 
+    #main-sidebar.collapsed .app-title,
+    #main-sidebar.collapsed .workspace-sidebar-badge { 
         display: none; 
     }
     #main-sidebar.collapsed a { 
@@ -136,8 +154,28 @@ $hideSidebarLogo = (SystemSetting::get('hide_sidebar_logo') ?? '0') === '1';
                 <i class="bi bi-list fs-4"></i>
             </button>
         </div>
+
+        <?php if (!empty($wsContext['is_team'])): ?>
+            <div class="workspace-sidebar-badge mb-3 p-2 rounded bg-warning bg-opacity-25 border border-warning text-white small">
+                <div class="fw-bold d-flex align-items-center gap-1">
+                    <i class="bi bi-building text-warning"></i>
+                    <span><?= __('team_workspace_badge') ?? 'Team Session' ?></span>
+                </div>
+                <div class="text-truncate opacity-75" title="<?= htmlspecialchars($wsContext['owner_email']) ?>">
+                    <?= htmlspecialchars($wsContext['owner_email']) ?>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-1">
+                    <span class="badge bg-warning text-dark" style="font-size: 0.65rem;">
+                        <?= htmlspecialchars(Workspace::getRoleLabel($wsContext['role'])) ?>
+                    </span>
+                    <a href="/team" class="text-warning text-decoration-underline p-0 m-0" style="font-size: 0.72rem; background: none !important;">
+                        <?= __('team_switch_btn') ?? 'Switch' ?>
+                    </a>
+                </div>
+            </div>
+        <?php endif; ?>
         
-        <!-- User Menu -->
+        <!-- User Menu (Filtered by Active Workspace Role) -->
         <ul class="list-unstyled mb-4">
             <li>
                 <a href="/dashboard" class="<?= $activeMenu === 'dashboard' ? 'active fw-bold text-white' : '' ?>" title="<?= __('dashboard') ?>">
@@ -145,58 +183,87 @@ $hideSidebarLogo = (SystemSetting::get('hide_sidebar_logo') ?? '0') === '1';
                     <span class="menu-text"><?= __('dashboard') ?></span>
                 </a>
             </li>
+            <?php if (Workspace::can('manage_accounts')): ?>
+                <li>
+                    <a href="/accounts" class="<?= $activeMenu === 'accounts' ? 'active fw-bold text-white' : '' ?>" title="<?= __('social_accounts') ?? 'Social Accounts' ?>">
+                        <span class="menu-icon"><i class="bi bi-share"></i></span> 
+                        <span class="menu-text"><?= __('social_accounts') ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('manage_mailing_lists')): ?>
+                <li>
+                    <a href="/mailinglists" class="<?= $activeMenu === 'mailinglists' ? 'active fw-bold text-white' : '' ?>" title="Mailing Lists">
+                        <span class="menu-icon"><i class="bi bi-envelope-paper"></i></span>
+                        <span class="menu-text">Mailing Lists</span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('manage_groups')): ?>
+                <li>
+                    <a href="/groups" class="<?= ($activeMenu === 'groups') ? 'active fw-bold text-white' : '' ?>" title="<?= __('groups') ?? 'Groups' ?>">
+                        <span class="menu-icon"><i class="bi bi-collection"></i></span>
+                        <span class="menu-text"><?= __('groups') ?? 'Groups' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('compose')): ?>
+                <li>
+                    <a href="/compose" class="<?= $activeMenu === 'compose' ? 'active fw-bold text-white' : '' ?>" title="<?= __('compose') ?? 'Compose' ?>">
+                        <span class="menu-icon"><i class="bi bi-pencil-square"></i></span> 
+                        <span class="menu-text"><?= __('compose') ?? 'Compose' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('view_calendar')): ?>
+                <li>
+                    <a href="/calendar" class="<?= $activeMenu === 'calendar' ? 'active fw-bold text-white' : '' ?>" title="<?= __('calendar') ?? 'Calendar' ?>">
+                        <span class="menu-icon"><i class="bi bi-calendar3"></i></span> 
+                        <span class="menu-text"><?= __('calendar') ?? 'Calendar' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('use_ai_studio')): ?>
+                <li>
+                    <a href="/ai-studio" class="<?= $activeMenu === 'ai-studio' ? 'active fw-bold text-white' : '' ?>" title="<?= __('aistudio') ?? 'AI Studio' ?>">
+                        <span class="menu-icon"><i class="bi bi-robot"></i></span> 
+                        <span class="menu-text"><?= __('aistudio') ?? 'AI Studio' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('manage_rss')): ?>
+                <li>
+                    <a href="/rss" class="<?= $activeMenu === 'rss' ? 'active fw-bold text-white' : '' ?>" title="<?= __('rss_feeds') ?? 'RSS Feeds' ?>">
+                        <span class="menu-icon"><i class="bi bi-rss"></i></span> 
+                        <span class="menu-text"><?= __('rss_feeds') ?? 'RSS Feeds' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('manage_channel_automations')): ?>
+                <li>
+                    <a href="/channel-automations" class="<?= $activeMenu === 'channel_automations' ? 'active fw-bold text-white' : '' ?>" title="<?= __('channel_automations') ?? 'Channel Automations' ?>">
+                        <span class="menu-icon"><i class="bi bi-broadcast-pin"></i></span> 
+                        <span class="menu-text"><?= __('channel_automations') ?? 'Channel Automations' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
+            <?php if (Workspace::can('filemanager_read')): ?>
+                <li>
+                    <a href="/filemanager" class="<?= $activeMenu === 'filemanager' ? 'active fw-bold text-white' : '' ?>" title="<?= __('file_manager') ?? 'File Manager' ?>">
+                        <span class="menu-icon"><i class="bi bi-folder2-open"></i></span> 
+                        <span class="menu-text"><?= __('file_manager') ?? 'File Manager' ?></span>
+                    </a>
+                </li>
+            <?php endif; ?>
             <li>
-                <a href="/accounts" class="<?= $activeMenu === 'accounts' ? 'active fw-bold text-white' : '' ?>" title="<?= __('social_accounts') ?? 'Social Accounts' ?>">
-                    <span class="menu-icon"><i class="bi bi-share"></i></span> 
-                    <span class="menu-text"><?= __('social_accounts') ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/mailinglists" class="<?= $activeMenu === 'mailinglists' ? 'active fw-bold text-white' : '' ?>" title="Mailing Lists">
-                    <span class="menu-icon"><i class="bi bi-envelope-paper"></i></span>
-                    <span class="menu-text">Mailing Lists</span>
-                </a>
-            </li>
-            <li>
-                <a href="/groups" class="<?= ($activeMenu === 'groups') ? 'active fw-bold text-white' : '' ?>" title="<?= __('groups') ?? 'Groups' ?>">
-                    <span class="menu-icon"><i class="bi bi-collection"></i></span>
-                    <span class="menu-text"><?= __('groups') ?? 'Groups' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/compose" class="<?= $activeMenu === 'compose' ? 'active fw-bold text-white' : '' ?>" title="<?= __('compose') ?? 'Compose' ?>">
-                    <span class="menu-icon"><i class="bi bi-pencil-square"></i></span> 
-                    <span class="menu-text"><?= __('compose') ?? 'Compose' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/calendar" class="<?= $activeMenu === 'calendar' ? 'active fw-bold text-white' : '' ?>" title="<?= __('calendar') ?? 'Calendar' ?>">
-                    <span class="menu-icon"><i class="bi bi-calendar3"></i></span> 
-                    <span class="menu-text"><?= __('calendar') ?? 'Calendar' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/ai-studio" class="<?= $activeMenu === 'ai-studio' ? 'active fw-bold text-white' : '' ?>" title="<?= __('aistudio') ?? 'AI Studio' ?>">
-                    <span class="menu-icon"><i class="bi bi-robot"></i></span> 
-                    <span class="menu-text"><?= __('aistudio') ?? 'AI Studio' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/rss" class="<?= $activeMenu === 'rss' ? 'active fw-bold text-white' : '' ?>" title="<?= __('rss_feeds') ?? 'RSS Feeds' ?>">
-                    <span class="menu-icon"><i class="bi bi-rss"></i></span> 
-                    <span class="menu-text"><?= __('rss_feeds') ?? 'RSS Feeds' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/channel-automations" class="<?= $activeMenu === 'channel_automations' ? 'active fw-bold text-white' : '' ?>" title="<?= __('channel_automations') ?? 'Channel Automations' ?>">
-                    <span class="menu-icon"><i class="bi bi-broadcast-pin"></i></span> 
-                    <span class="menu-text"><?= __('channel_automations') ?? 'Channel Automations' ?></span>
-                </a>
-            </li>
-            <li>
-                <a href="/filemanager" class="<?= $activeMenu === 'filemanager' ? 'active fw-bold text-white' : '' ?>" title="<?= __('file_manager') ?? 'File Manager' ?>">
-                    <span class="menu-icon"><i class="bi bi-folder2-open"></i></span> 
-                    <span class="menu-text"><?= __('file_manager') ?? 'File Manager' ?></span>
+                <a href="/team" class="<?= $activeMenu === 'team' ? 'active fw-bold text-white' : '' ?>" title="<?= __('team_menu') ?? 'Team' ?>">
+                    <span class="menu-icon"><i class="bi bi-people-fill"></i></span> 
+                    <span class="menu-text d-flex justify-content-between align-items-center">
+                        <span><?= __('team_menu') ?? 'Team' ?></span>
+                        <?php if ($pendingInvitesCount > 0): ?>
+                            <span class="badge bg-danger rounded-pill ms-1"><?= $pendingInvitesCount ?></span>
+                        <?php endif; ?>
+                    </span>
                 </a>
             </li>
             <li>
@@ -207,12 +274,11 @@ $hideSidebarLogo = (SystemSetting::get('hide_sidebar_logo') ?? '0') === '1';
             </li>
         </ul>
 
-        <!-- Admin Menu -->
+        <!-- Admin Menu (Always tied to authenticated user's system role) -->
         <?php if ($userRole === 'admin'): ?>
             <?php
             $isMailConfigured = false;
             
-            // Safely check for the class and its methods to prevent Fatal Errors
             if (file_exists(__DIR__ . '/../../Models/SystemSetting.php')) {
                 require_once __DIR__ . '/../../Models/SystemSetting.php';
                 
