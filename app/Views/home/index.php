@@ -264,6 +264,12 @@ if (isset($plans) && is_array($plans)) {
                                             <i class="bi bi-check-circle-fill text-success me-2"></i>
                                             <span><?= str_replace('{count}', (int)$plan['ai_credits_month'], __('ai_credits_limit')) ?></span>
                                         </li>
+                                        <?php if ((int)($plan['max_team_members'] ?? 0) > 0): ?>
+                                            <li class="mb-2 d-flex align-items-center text-success fw-semibold">
+                                                <i class="bi bi-people-fill text-success me-2"></i>
+                                                <span><?= str_replace('{count}', (int)$plan['max_team_members'], __('team_members_limit_label') ?? 'Up to {count} Team Members') ?></span>
+                                            </li>
+                                        <?php endif; ?>
                                         <li class="mb-2 border-top pt-2 mt-2 text-info d-flex align-items-center">
                                             <i class="bi bi-rss text-info me-2"></i>
                                             <span><?= str_replace('{count}', (int)($plan['max_rss_feeds'] ?? 0), __('rss_feeds_limit')) ?></span>
@@ -377,6 +383,12 @@ if (isset($plans) && is_array($plans)) {
                                                     <i class="bi bi-check-circle-fill text-success me-2"></i>
                                                     <span><?= str_replace('{count}', (int)$plan['ai_credits_month'], __('ai_credits_limit')) ?></span>
                                                 </li>
+                                                <?php if ((int)($plan['max_team_members'] ?? 0) > 0): ?>
+                                                    <li class="mb-2 d-flex align-items-center text-success fw-semibold">
+                                                        <i class="bi bi-people-fill text-success me-2"></i>
+                                                        <span><?= str_replace('{count}', (int)$plan['max_team_members'], __('team_members_limit_label') ?? 'Up to {count} Team Members') ?></span>
+                                                    </li>
+                                                <?php endif; ?>
                                                 <li class="mb-2 border-top pt-2 mt-2 text-info d-flex align-items-center">
                                                     <i class="bi bi-rss text-info me-2"></i>
                                                     <span><?= str_replace('{count}', (int)($plan['max_rss_feeds'] ?? 0), __('rss_feeds_limit')) ?></span>
@@ -486,6 +498,12 @@ if (isset($plans) && is_array($plans)) {
                                                     <i class="bi bi-check-circle-fill text-success me-2"></i>
                                                     <span><?= str_replace('{count}', (int)$plan['ai_credits_month'], __('ai_credits_limit')) ?></span>
                                                 </li>
+                                                <?php if ((int)($plan['max_team_members'] ?? 0) > 0): ?>
+                                                    <li class="mb-2 d-flex align-items-center text-success fw-semibold">
+                                                        <i class="bi bi-people-fill text-success me-2"></i>
+                                                        <span><?= str_replace('{count}', (int)$plan['max_team_members'], __('team_members_limit_label') ?? 'Up to {count} Team Members') ?></span>
+                                                    </li>
+                                                <?php endif; ?>
                                                 <li class="mb-2 border-top pt-2 mt-2 text-info d-flex align-items-center">
                                                     <i class="bi bi-rss text-info me-2"></i>
                                                     <span><?= str_replace('{count}', (int)($plan['max_rss_feeds'] ?? 0), __('rss_feeds_limit')) ?></span>
