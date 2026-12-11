@@ -187,6 +187,21 @@ $router->post('/groups/delete', ['GroupController', 'delete']);
 $router->get('/calendar', ['CalendarController', 'index']);
 $router->post('/calendar/delete', ['CalendarController', 'delete']);
 $router->post('/calendar/update', ['CalendarController', 'update']);
+$router->post('/calendar/approve', ['CalendarController', 'approve']);
+
+// --- Team & Workspaces Routes ---
+$router->get('/team', ['TeamController', 'index']);
+$router->post('/team/switch', ['TeamController', 'switchWorkspace']);
+$router->post('/team/invite', ['TeamController', 'invite']);
+$router->get('/team/accept', ['TeamController', 'acceptInvite']);
+$router->post('/team/accept', ['TeamController', 'acceptInvite']);
+$router->post('/team/decline', ['TeamController', 'declineInvite']);
+$router->post('/team/member/update', ['TeamController', 'updateMember']);
+$router->post('/team/member/remove', ['TeamController', 'removeMember']);
+$router->post('/team/leave', ['TeamController', 'leaveWorkspace']);
+$router->post('/team/message', ['TeamController', 'sendMessage']);
+$router->post('/team/message/delete', ['TeamController', 'deleteMessage']);
+$router->post('/team/email', ['TeamController', 'sendEmail']);
 
 // RSS Feeds Routes
 $router->get('/rss', ['RssController', 'index']);
