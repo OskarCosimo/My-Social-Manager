@@ -2,6 +2,7 @@
 // app/Controllers/BillingController.php
 
 require_once __DIR__ . '/../Core/Config.php';
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Core/StripeClient.php';
 require_once __DIR__ . '/../Core/PayPalClient.php';
 require_once __DIR__ . '/../Core/Database.php';
@@ -19,7 +20,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $newPlanId = (int)($_POST['plan_id'] ?? 0);
         $priceId = $_POST['price_id'] ?? '';
 
@@ -93,9 +95,10 @@ class BillingController {
     }
 
     public function checkout(): void {
+        Workspace::requirePermission('manage_billing');
         $priceId = $_POST['price_id'] ?? ''; 
         $planId = (int)($_POST['plan_id'] ?? 0);
-        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $userId = Workspace::getAuthUserId();
 
         $this->checkoutWithParams($priceId, $planId, $userId);
     }
@@ -151,7 +154,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $credits = (int)($_POST['credits'] ?? 0);
         $price = (float)($_POST['price'] ?? 0);
 
@@ -214,7 +218,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $sessionId = $_GET['session_id'] ?? '';
 
         if (!empty($sessionId)) {
@@ -273,7 +278,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $credits = (int)($_POST['credits'] ?? 0);
         $price = (float)($_POST['price'] ?? 0);
 
@@ -347,7 +353,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $orderId = $_GET['token'] ?? '';
         $credits = (int)($_GET['credits'] ?? 0);
 
@@ -406,7 +413,8 @@ class BillingController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('manage_billing');
+        $userId = Workspace::getAuthUserId();
         $db = Database::getInstance();
 
         $settingKey = 'pending_downgrade_user_' . $userId;
@@ -435,7 +443,7 @@ class BillingController {
             die("Receipt not found.");
         }
 
-        $currentUserId = (int)$_SESSION['user_id'];
+        $currentUserId = Workspace::getAuthUserId();
         $isAdmin = ($_SESSION['user_role'] ?? 'user') === 'admin';
         $isOwnerWithAccess = ((int)$tx['user_id'] === $currentUserId && (int)$tx['receipt_sent_to_profile'] === 1);
 
