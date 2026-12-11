@@ -1,11 +1,11 @@
-<?php
 // public/assets/My-File-Manager/src/connector.php
+<?php
 
 /**
  * My File Manager - Main Connector
  *
  * Main entry point for all file operations
- * Handles session authentication, database plan quotas, tenant isolation and security
+ * Handles session authentication, database plan quotas, workspace/tenant isolation, RBAC permissions, and security
  *
  * @package MyFileManager
  * @author Oscar Cosimo & MYETV Team
@@ -73,30 +73,53 @@ function parseFileSize($size, int $defaultInBytes = 0): int {
 }
 
 try {
-    // 1. AUTHENTICATION & DATABASE PLAN FETCH
+    // 1. AUTHENTICATION & WORKSPACE TENANT RESOLUTION
     if (empty($_SESSION['user_id'])) {
         throw new Exception('Authentication required. Please log in.', 401);
     }
 
-    $userId = (int)$_SESSION['user_id'];
+    // Safely load system dependencies
+    $appRoot = dirname(__DIR__, 4);
+    $dbFile = $appRoot . '/app/Core/Database.php';
+    $wsFile = $appRoot . '/app/Core/Workspace.php';
 
-    require_once __DIR__ . '/../../../../app/Core/Database.php'; 
+    if (file_exists($dbFile)) {
+        require_once $dbFile;
+    }
+    if (file_exists($wsFile)) {
+        require_once $wsFile;
+    }
+
+    // Check RBAC permission for reading files in active workspace
+    if (class_exists('Workspace') && method_exists('Workspace', 'can')) {
+        if (!Workspace::can('filemanager_read')) {
+            throw new Exception('Permission denied for this workspace role.', 403);
+        }
+        $workspaceOwnerId = Workspace::getWorkspaceUserId();
+        $canUpload = Workspace::can('filemanager_upload');
+        $canDelete = Workspace::can('filemanager_delete');
+    } else {
+        $workspaceOwnerId = (int)$_SESSION['user_id'];
+        $canUpload = true;
+        $canDelete = true;
+    }
+
+    // Fetch storage quotas from the workspace owner's subscription plan
     $db = Database::getInstance();
-
     $stmt = $db->prepare("
         SELECT u.id, p.max_storage_size, p.max_upload_size 
         FROM users u 
         LEFT JOIN plans p ON u.plan_id = p.id 
         WHERE u.id = ?
     ");
-    $stmt->execute([$userId]);
+    $stmt->execute([$workspaceOwnerId]);
     $userData = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$userData) {
         throw new Exception('User record not found in database.', 401);
     }
 
-    // 2. TENANT ISOLATION (Dedicated User Directory)
+    // 2. TENANT ISOLATION (Dedicated User/Workspace Directory)
     $userFolder = 'user_' . $userData['id'];
     $PATHTOFILES = __DIR__ . '/../files/' . $userFolder . '/';
 
@@ -110,9 +133,24 @@ try {
     $storageQuotaBytes = parseFileSize($userData['max_storage_size'] ?? '', 1073741824);
     $uploadLimitBytes  = parseFileSize($userData['max_upload_size'] ?? '', 52428800);
 
+    // Build permissions list and disabled operations based on workspace role
+    $fmPermissions = ['read', 'download', 'search', 'quota', 'info'];
+    $disabledOperations = [];
+
+    if ($canUpload) {
+        $fmPermissions = array_merge($fmPermissions, ['write', 'upload', 'copy', 'mkdir']);
+        if ($canDelete) {
+            $fmPermissions = array_merge($fmPermissions, ['delete', 'rename', 'move']);
+        } else {
+            $disabledOperations = ['delete', 'rename', 'cut', 'restore'];
+        }
+    } else {
+        $disabledOperations = ['upload', 'delete', 'rename', 'copy', 'cut', 'mkdir', 'restore'];
+    }
+
     // 3. MAIN CONFIGURATION
     $config = [
-        // Root path isolated for this specific user
+        // Root path isolated for this workspace owner
         'rootPath' => $PATHTOFILES,
 
         // URL path for accessing files
@@ -165,13 +203,13 @@ try {
         ],
 
         'defaultExtensionPermissions' => [
-            'read' => true,
-            'write' => true,
-            'open' => true,
-            'delete' => true
+            'read'   => true,
+            'write'  => $canUpload,
+            'open'   => true,
+            'delete' => $canDelete
         ],
 
-        'disabledOperations' => [],
+        'disabledOperations' => $disabledOperations,
 
         'chunkSize' => 1048576, // 1MB chunks
 
@@ -206,13 +244,13 @@ try {
             ]
         ],
 
-        // Authenticated user mapping with plan quota
-        'authCallback' => function () use ($userData, $storageQuotaBytes) {
+        // Authenticated user mapping with plan quota and role permissions
+        'authCallback' => function () use ($userData, $storageQuotaBytes, $fmPermissions) {
             return [
-                'id' => $userData['id'],
-                'username' => 'User_' . $userData['id'],
-                'quota' => $storageQuotaBytes,
-                'permissions' => ['read', 'write', 'delete', 'upload', 'download', 'rename', 'copy', 'move', 'mkdir', 'search', 'quota', 'info']
+                'id'          => $userData['id'],
+                'username'    => 'User_' . $userData['id'],
+                'quota'       => $storageQuotaBytes,
+                'permissions' => $fmPermissions
             ];
         }
     ];
@@ -518,7 +556,7 @@ try {
     $response = $fm->execute($cmd, $requestParams);
 
     // --- UI DISPLAY OVERRIDE ---
-    // Replace server php.ini limits with the user's current plan upload limit in UI JSON responses
+    // Replace server php.ini limits with the workspace owner's plan upload limit in UI JSON responses
     if (is_array($response)) {
         $formattedLimit = formatBytes($uploadLimitBytes);
 
