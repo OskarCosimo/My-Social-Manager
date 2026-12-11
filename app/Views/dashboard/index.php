@@ -6,6 +6,11 @@ if (!isset($_SESSION['user_id']) || !isset($limits) || !isset($plans)) {
 }
 
 require_once __DIR__ . '/../../Models/SystemSetting.php';
+require_once __DIR__ . '/../../Core/Workspace.php';
+
+$workspaceContext = $workspaceContext ?? Workspace::getContext();
+$isTeamMode       = !empty($workspaceContext['is_team']);
+$canManageBilling = Workspace::can('manage_billing');
 
 // Fetch Ad settings to determine status labels across plans
 $customAdsScript  = SystemSetting::get('custom_ads_script') ?? '';
@@ -84,14 +89,35 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
             <div>
                 <h2 class="fw-bold mb-0 text-body-emphasis">
-                    <?= str_replace('{username}', htmlspecialchars($_SESSION['username'] ?? 'User'), __('welcome_back_user')) ?>
+                    <?= str_replace('{username}', htmlspecialchars($_SESSION['username'] ?? $_SESSION['user_email'] ?? 'User'), __('welcome_back_user')) ?>
                 </h2>
                 <p class="text-body-secondary mb-0"><?= __('dashboard_overview_subtitle') ?></p>
             </div>
-            <a href="/compose" class="btn btn-primary btn-lg shadow-sm d-inline-flex align-items-center gap-2">
-                <i class="bi bi-pencil-square"></i> <?= __('compose_post') ?>
-            </a>
+            <?php if (Workspace::can('compose')): ?>
+                <a href="/compose" class="btn btn-primary btn-lg shadow-sm d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-pencil-square"></i> <?= __('compose_post') ?>
+                </a>
+            <?php endif; ?>
         </div>
+
+        <?php if ($isTeamMode): ?>
+            <div class="alert alert-warning border-warning shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-building fs-4"></i>
+                    <div>
+                        <strong><?= __('team_operating_banner_title') ?? 'Team Workspace Active:' ?></strong>
+                        <?= htmlspecialchars($workspaceContext['owner_email'] ?? '') ?>
+                        <span class="badge bg-dark ms-1"><?= htmlspecialchars(Workspace::getRoleLabel($workspaceContext['role'] ?? 'content_provider')) ?></span>
+                        <div class="small">
+                            <?= __('team_limits_owner_note') ?? 'All quotas, accounts, and limits shown below belong to the workspace administrator.' ?>
+                        </div>
+                    </div>
+                </div>
+                <a href="/team" class="btn btn-sm btn-dark fw-bold">
+                    <i class="bi bi-arrow-left-right me-1"></i> <?= __('team_switch_btn') ?? 'Switch Workspace' ?>
+                </a>
+            </div>
+        <?php endif; ?>
 
         <?php if (isset($_SESSION['error'])): ?>
             <div class="alert alert-danger shadow-sm border-0 mb-4"><?= htmlspecialchars($_SESSION['error']) ?></div>
@@ -225,16 +251,18 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
         <!-- Stat Cards Row 2: AI, Storage & Mailing Lists (4 Cards) -->
         <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-4 mb-5">
             
-            <!-- AI Credits Card with Top-Up Button -->
+            <!-- AI Credits Card with Top-Up Button (Owner Only) -->
             <div class="col">
                 <div class="card stat-card h-100 shadow-sm border position-relative overflow-hidden">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h6 class="text-uppercase fw-bold text-body-secondary mb-0"><?= __('ai_credits_title') ?></h6>
                             <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" data-bs-toggle="modal" data-bs-target="#buyCreditsModal" title="<?= __('top_up_credits') ?? 'Top Up Credits' ?>">
-                                    <i class="bi bi-cart-plus-fill"></i> <?= __('buy_ai_credits') ?? 'Buy' ?>
-                                </button>
+                                <?php if ($canManageBilling): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" data-bs-toggle="modal" data-bs-target="#buyCreditsModal" title="<?= __('top_up_credits') ?? 'Top Up Credits' ?>">
+                                        <i class="bi bi-cart-plus-fill"></i> <?= __('buy_ai_credits') ?? 'Buy' ?>
+                                    </button>
+                                <?php endif; ?>
                                 <div class="stat-icon-badge" style="background-color: rgba(111, 66, 193, 0.15); color: #8c68cd;">
                                     <i class="bi bi-stars fs-5"></i>
                                 </div>
@@ -338,7 +366,7 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
         </div>
 
         <div class="row">
-            <!-- Left Column: Quick Actions -->
+            <!-- Left Column: Quick Actions (Filtered by Role Permissions) -->
             <div class="col-lg-4 mb-4">
                 <div class="card shadow-sm border h-100">
                     <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0">
@@ -348,49 +376,68 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
                     </div>
                     <div class="card-body">
                         <div class="d-grid gap-3">
-                            <a href="/accounts" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
-                                <div class="stat-icon-badge bg-primary bg-opacity-10 text-primary me-3">
-                                    <i class="bi bi-share fs-5"></i>
+                            <?php if (Workspace::can('manage_accounts')): ?>
+                                <a href="/accounts" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                    <div class="stat-icon-badge bg-primary bg-opacity-10 text-primary me-3">
+                                        <i class="bi bi-share fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <strong class="d-block text-body-emphasis"><?= __('connect_social_account') ?></strong>
+                                        <small class="text-body-secondary"><?= __('connect_social_account_sub') ?></small>
+                                    </div>
+                                </a>
+                            <?php endif; ?>
+                            <?php if (Workspace::can('manage_channel_automations')): ?>
+                                <a href="/channel-automations" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                    <div class="stat-icon-badge bg-primary bg-opacity-10 text-primary me-3">
+                                        <i class="bi bi-broadcast-pin fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <strong class="d-block text-body-emphasis"><?= __('channel_automations') ?? 'Channel Automations' ?></strong>
+                                        <small class="text-body-secondary">Automate video & social page cross-posting</small>
+                                    </div>
+                                </a>
+                            <?php endif; ?>
+                            <?php if (Workspace::can('manage_mailing_lists')): ?>
+                                <a href="/mailinglists" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                    <div class="stat-icon-badge bg-danger bg-opacity-10 text-danger me-3">
+                                        <i class="bi bi-envelope-paper fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <strong class="d-block text-body-emphasis"><?= __('manage_mailing_lists') ?></strong>
+                                        <small class="text-body-secondary"><?= __('manage_mailing_lists_sub') ?></small>
+                                    </div>
+                                </a>
+                            <?php endif; ?>
+                            <?php if (Workspace::can('view_calendar')): ?>
+                                <a href="/calendar" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                    <div class="stat-icon-badge bg-success bg-opacity-10 text-success me-3">
+                                        <i class="bi bi-calendar3 fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <strong class="d-block text-body-emphasis"><?= __('view_calendar') ?></strong>
+                                        <small class="text-body-secondary"><?= __('view_calendar_sub') ?></small>
+                                    </div>
+                                </a>
+                            <?php endif; ?>
+                            <?php if (Workspace::can('filemanager_read')): ?>
+                                <a href="/filemanager" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                    <div class="stat-icon-badge bg-warning bg-opacity-10 text-warning me-3">
+                                        <i class="bi bi-images fs-5"></i>
+                                    </div>
+                                    <div>
+                                        <strong class="d-block text-body-emphasis"><?= __('manage_media') ?></strong>
+                                        <small class="text-body-secondary"><?= __('manage_media_sub') ?></small>
+                                    </div>
+                                </a>
+                            <?php endif; ?>
+                            <a href="/team" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
+                                <div class="stat-icon-badge bg-info bg-opacity-10 text-info me-3">
+                                    <i class="bi bi-people-fill fs-5"></i>
                                 </div>
                                 <div>
-                                    <strong class="d-block text-body-emphasis"><?= __('connect_social_account') ?></strong>
-                                    <small class="text-body-secondary"><?= __('connect_social_account_sub') ?></small>
-                                </div>
-                            </a>
-                            <a href="/channel-automations" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
-                                <div class="stat-icon-badge bg-primary bg-opacity-10 text-primary me-3">
-                                    <i class="bi bi-broadcast-pin fs-5"></i>
-                                </div>
-                                <div>
-                                    <strong class="d-block text-body-emphasis"><?= __('channel_automations') ?? 'Channel Automations' ?></strong>
-                                    <small class="text-body-secondary">Automate video & social page cross-posting</small>
-                                </div>
-                            </a>
-                            <a href="/mailinglists" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
-                                <div class="stat-icon-badge bg-danger bg-opacity-10 text-danger me-3">
-                                    <i class="bi bi-envelope-paper fs-5"></i>
-                                </div>
-                                <div>
-                                    <strong class="d-block text-body-emphasis"><?= __('manage_mailing_lists') ?></strong>
-                                    <small class="text-body-secondary"><?= __('manage_mailing_lists_sub') ?></small>
-                                </div>
-                            </a>
-                            <a href="/calendar" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
-                                <div class="stat-icon-badge bg-success bg-opacity-10 text-success me-3">
-                                    <i class="bi bi-calendar3 fs-5"></i>
-                                </div>
-                                <div>
-                                    <strong class="d-block text-body-emphasis"><?= __('view_calendar') ?></strong>
-                                    <small class="text-body-secondary"><?= __('view_calendar_sub') ?></small>
-                                </div>
-                            </a>
-                            <a href="/filemanager/standalone" class="btn btn-outline-secondary quick-action-btn d-flex align-items-center justify-content-start p-3 text-start">
-                                <div class="stat-icon-badge bg-warning bg-opacity-10 text-warning me-3">
-                                    <i class="bi bi-images fs-5"></i>
-                                </div>
-                                <div>
-                                    <strong class="d-block text-body-emphasis"><?= __('manage_media') ?></strong>
-                                    <small class="text-body-secondary"><?= __('manage_media_sub') ?></small>
+                                    <strong class="d-block text-body-emphasis"><?= __('team_title') ?? 'Team & Workspaces' ?></strong>
+                                    <small class="text-body-secondary"><?= __('team_quick_action_sub') ?? 'Switch sessions, manage members & messages' ?></small>
                                 </div>
                             </a>
                         </div>
@@ -446,7 +493,7 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
                                         <?php endif; ?>
                                     </p>
 
-                                    <?php if ($hasPendingDowngrade): ?>
+                                    <?php if ($hasPendingDowngrade && $canManageBilling): ?>
                                         <div class="mt-3 p-3 bg-dark bg-opacity-25 rounded border border-warning">
                                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                                 <div>
@@ -478,12 +525,21 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
                         </div>
                         
                         <div class="mt-3 pt-3 border-top border-white border-opacity-25 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div class="small opacity-75">
-                                <?= __('need_more_limits_prompt') ?>
-                            </div>
-                            <button class="btn btn-light fw-bold text-primary shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#upgradeModal">
-                                <?= __('change_upgrade_plan_btn') ?> <i class="bi bi-lightning-charge-fill"></i>
-                            </button>
+                            <?php if ($canManageBilling): ?>
+                                <div class="small opacity-75">
+                                    <?= __('need_more_limits_prompt') ?>
+                                </div>
+                                <button class="btn btn-light fw-bold text-primary shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#upgradeModal">
+                                    <?= __('change_upgrade_plan_btn') ?> <i class="bi bi-lightning-charge-fill"></i>
+                                </button>
+                            <?php else: ?>
+                                <div class="small opacity-75">
+                                    <?= __('team_plan_managed_by_owner') ?? 'Subscription & billing are managed by the workspace administrator.' ?>
+                                </div>
+                                <a href="/team" class="btn btn-light btn-sm fw-bold text-primary shadow-sm">
+                                    <?= __('team_return_personal') ?? 'Return to My Account' ?>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -492,6 +548,7 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
     </main>
 </div>
 
+<?php if ($canManageBilling): ?>
 <!-- MODAL: PURCHASE AI CREDITS (ONE-TIME TOP-UP VIA STRIPE OR PAYPAL) -->
 <div class="modal fade" id="buyCreditsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -625,6 +682,12 @@ $activeTab = !empty($freePlans) ? 'free' : (!empty($monthlyPlans) ? 'monthly' : 
                                             <i class="bi bi-check-circle-fill text-success me-2"></i>
                                             <span><?= str_replace('{count}', (int)$plan['ai_credits_month'], __('ai_credits_limit')) ?></span>
                                         </li>
+                                        <?php if ((int)($plan['max_team_members'] ?? 0) > 0): ?>
+                                            <li class="mb-2 d-flex align-items-center text-success fw-semibold">
+                                                <i class="bi bi-people-fill text-success me-2"></i>
+                                                <span><?= str_replace('{count}', (int)$plan['max_team_members'], __('team_members_limit_label') ?? 'Up to {count} Team Members') ?></span>
+                                            </li>
+                                        <?php endif; ?>
                                         <!-- RSS Feeds Limits -->
                                         <li class="mb-2 border-top pt-2 mt-2 text-info d-flex align-items-center">
                                             <i class="bi bi-rss text-info me-2"></i>
@@ -755,5 +818,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../partials/footer.php'; ?>
