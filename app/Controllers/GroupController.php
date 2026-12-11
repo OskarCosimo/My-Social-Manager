@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/GroupController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/Group.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 
@@ -13,11 +14,13 @@ class GroupController {
             session_start();
         }
         
-        // Security check: only logged users can access groups
+        // Security check: only logged users with group permission can access groups
         if (!isset($_SESSION['user_id'])) {
             header("Location: /login");
             exit;
         }
+
+        Workspace::requirePermission('manage_groups');
 
         // Get DB connection instance using system Singleton
         $this->db = Database::getInstance();
@@ -28,12 +31,12 @@ class GroupController {
      * Display the Groups page (list of groups and creation form)
      */
     public function index(): void {
-        $userId = (int)$_SESSION['user_id'];
+        $userId = Workspace::getWorkspaceUserId();
         
-        // Fetch user's groups
+        // Fetch workspace owner's groups
         $groups = $this->groupModel->getUserGroups($userId);
         
-        // Fetch user's connected social accounts
+        // Fetch workspace owner's connected social accounts
         $accounts = SocialAccount::getUserAccounts($userId); 
 
         require __DIR__ . '/../Views/groups/index.php';
@@ -44,10 +47,21 @@ class GroupController {
      */
     public function save(): void {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $userId = (int)$_SESSION['user_id'];
+            $userId = Workspace::getWorkspaceUserId();
             $groupId = $_POST['group_id'] ?? null;
             $name = trim($_POST['name'] ?? '');
-            $accountIds = $_POST['accounts'] ?? []; // Array of checked account IDs
+            $rawAccountIds = $_POST['accounts'] ?? [];
+
+            // Filter account IDs to ensure they belong to the workspace owner
+            $ownerAccounts = SocialAccount::getUserAccounts($userId);
+            $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+            $accountIds = [];
+            foreach ((array)$rawAccountIds as $accId) {
+                $intId = (int)$accId;
+                if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                    $accountIds[] = $intId;
+                }
+            }
 
             if (empty($name)) {
                 $_SESSION['error'] = "Group name cannot be empty.";
@@ -75,7 +89,7 @@ class GroupController {
      */
     public function delete(): void {
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['group_id'])) {
-            $userId = (int)$_SESSION['user_id'];
+            $userId = Workspace::getWorkspaceUserId();
             $groupId = (int)$_POST['group_id'];
             
             $this->groupModel->deleteGroup($groupId, $userId);
