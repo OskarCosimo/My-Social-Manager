@@ -1,6 +1,7 @@
 <?php
 // app/Controllers/ComposeController.php
 
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Core/PluginManager.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
@@ -16,13 +17,22 @@ class ComposeController {
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('compose');
+
+        $workspaceContext = Workspace::getContext();
+        $userId = (int)$workspaceContext['workspace_user_id'];
+        $requiresApproval = (bool)$workspaceContext['requires_approval'];
+        $workspaceTimezone = Workspace::getTimezone();
+        $canManageMailingLists = Workspace::can('manage_mailing_lists');
+        $canUseAiCompose = Workspace::can('use_ai_compose');
+        $canManageAccounts = Workspace::can('manage_accounts');
+
         $db = Database::getInstance(); 
         
-        // 1. Fetch Plan Limits (Monthly Usage)
+        // 1. Fetch Workspace Owner Plan Limits (Monthly Usage)
         $limits = UsageManager::getUserLimits($userId);
 
-        // 2. Fetch Post Status Statistics
+        // 2. Fetch Post Status Statistics for the active workspace
         $statsStmt = $db->prepare("
             SELECT 
                 COUNT(*) as total,
@@ -40,15 +50,15 @@ class ComposeController {
             'failed' => 0
         ];
 
-        // Fetch connected accounts
+        // Fetch workspace owner's connected accounts
         $connectedAccounts = SocialAccount::getUserAccounts($userId);
 
-        // Fetch User Groups
+        // Fetch workspace owner's Groups
         $groupModel = new \App\Models\Group($db);
         $groups = $groupModel->getUserGroups($userId);
 
-        // Fetch Mailing Lists
-        $mailingLists = MailingList::getUserLists($userId);
+        // Fetch Mailing Lists only if user role allows managing mailing lists
+        $mailingLists = $canManageMailingLists ? MailingList::getUserLists($userId) : [];
 
         require_once __DIR__ . '/../Views/compose/index.php';
     }
@@ -56,10 +66,15 @@ class ComposeController {
     public function publish(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('compose');
+
+        $authUserId = Workspace::getAuthUserId();
+        $userId = Workspace::getWorkspaceUserId();
+        $requiresApproval = Workspace::requiresApproval();
+
         $content = $_POST['content'] ?? '';
-        $targetAccounts = $_POST['target_accounts'] ?? [];
-        $targetMailingLists = $_POST['target_mailing_lists'] ?? [];
+        $rawTargetAccounts = $_POST['target_accounts'] ?? [];
+        $targetMailingLists = Workspace::can('manage_mailing_lists') ? ($_POST['target_mailing_lists'] ?? []) : [];
         $scheduledInput = $_POST['scheduled_time'] ?? ($_POST['scheduled_at'] ?? '');
         
         // Catch the new source link input
@@ -68,23 +83,37 @@ class ComposeController {
         // Catch the attached media array
         $mediaUrls = $_POST['media_urls'] ?? [];
 
+        // Validate that selected social accounts actually belong to the active workspace owner
+        $validAccountIds = [];
+        if (!empty($rawTargetAccounts) && is_array($rawTargetAccounts)) {
+            $ownerAccounts = SocialAccount::getUserAccounts($userId);
+            $ownerAccountMap = array_flip(array_map(fn($a) => (int)$a['id'], $ownerAccounts));
+            foreach ($rawTargetAccounts as $accId) {
+                $intId = (int)$accId;
+                if ($intId > 0 && isset($ownerAccountMap[$intId])) {
+                    $validAccountIds[] = $intId;
+                }
+            }
+            $validAccountIds = array_values(array_unique($validAccountIds));
+        }
+
         if (empty($content) && empty($mediaUrls) && empty($sourceLink)) {
             $_SESSION['error'] = "Post content, media, and link cannot all be empty.";
-        } elseif (empty($targetAccounts) && empty($targetMailingLists)) {
+        } elseif (empty($validAccountIds) && empty($targetMailingLists)) {
             $_SESSION['error'] = "Please select at least one social account or mailing list.";
         } else {
-            // --- USAGE ENFORCEMENT ---
+            // --- USAGE ENFORCEMENT (against Workspace Owner's plan) ---
             if (!UsageManager::canPublishPost($userId)) {
                 $_SESSION['error'] = "Monthly post limit reached! Upgrade your plan to publish more.";
                 header('Location: /compose');
                 exit;
             }
 
-            // Handle timezone conversion to UTC
+            // Handle timezone conversion to UTC using active workspace timezone
             $scheduledForUTC = null;
             if (!empty($scheduledInput)) {
                 try {
-                    $userTz = new DateTimeZone($_SESSION['user_timezone'] ?? 'UTC');
+                    $userTz = new DateTimeZone(Workspace::getTimezone());
                     $date = new DateTime($scheduledInput, $userTz);
                     $date->setTimezone(new DateTimeZone('UTC'));
                     $scheduledForUTC = $date->format('Y-m-d H:i:s');
@@ -93,39 +122,40 @@ class ComposeController {
                 }
             }
 
-            // FALLBACK IMMEDIATO: Se la data è vuota, usa la data/ora attuale UTC
             if (empty($scheduledForUTC)) {
                 $scheduledForUTC = gmdate('Y-m-d H:i:s');
             }
 
             // Encode the media array to JSON for database storage
             $mediaUrlJson = !empty($mediaUrls) ? json_encode($mediaUrls) : null;
+            $postStatus = $requiresApproval ? 'pending_approval' : 'scheduled';
 
-            // 1. Pubblicazione sugli account Social
-            if (!empty($targetAccounts)) {
+            // 1. Save posts targeting social accounts
+            if (!empty($validAccountIds)) {
                 $db = Database::getInstance();
                 
-                // Query fedele alla tua struttura originale (user_id, social_account_id, content, media_urls, source_link, status, scheduled_for, scheduled_at)
                 $stmt = $db->prepare("
-                    INSERT INTO posts (user_id, social_account_id, content, media_urls, source_link, status, scheduled_for, scheduled_at) 
-                    VALUES (?, ?, ?, ?, ?, 'scheduled', ?, ?)
+                    INSERT INTO posts (user_id, created_by_user_id, social_account_id, content, media_urls, source_link, status, scheduled_for, scheduled_at) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
 
-                foreach ($targetAccounts as $accountId) {
+                foreach ($validAccountIds as $accountId) {
                     $stmt->execute([
-                        $userId, 
+                        $userId,
+                        $authUserId,
                         (int)$accountId, 
                         $content, 
                         $mediaUrlJson, 
                         $sourceLink,
+                        $postStatus,
                         $scheduledForUTC,
                         $scheduledForUTC
                     ]);
                 }
             }
 
-            // 2. Send to selected Mailinglist
-            if (!empty($targetMailingLists)) {
+            // 2. Send to selected Mailing Lists (only when authorized and not pending approval)
+            if (!$requiresApproval && !empty($targetMailingLists)) {
                 $totalRecipients = 0;
                 $listsData = [];
 
@@ -134,7 +164,7 @@ class ComposeController {
                     $subscribers = MailingList::getActiveSubscribers($listId);
                     $listInfo = MailingList::getById($listId, $userId);
                     
-                    if (!empty($subscribers)) {
+                    if ($listInfo && !empty($subscribers)) {
                         $listsData[] = [
                             'info'        => $listInfo,
                             'subscribers' => $subscribers
@@ -183,10 +213,12 @@ class ComposeController {
                 }
             }
 
-            // --- INCREMENT QUOTA ---
-            UsageManager::incrementPostUsage($userId);
-            
-            $_SESSION['success'] = "Post / Newsletter dispatched successfully!";
+            if ($requiresApproval) {
+                $_SESSION['success'] = __('team_post_submitted_approval') ?: 'Post submitted for approval! A Moderator, Editor, or Administrator must approve it before publishing.';
+            } else {
+                UsageManager::incrementPostUsage($userId);
+                $_SESSION['success'] = "Post / Newsletter dispatched successfully!";
+            }
         }
 
         header('Location: /compose');
