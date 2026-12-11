@@ -3,6 +3,7 @@
 
 require_once __DIR__ . '/../Core/Config.php';
 require_once __DIR__ . '/../Core/PluginManager.php';
+require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/PluginSetting.php';
 
@@ -15,6 +16,7 @@ class PluginAuthController {
             header('Location: /login');
             exit;
         }
+        Workspace::requirePermission('manage_accounts');
         $this->pluginManager = new PluginManager();
     }
 
@@ -73,6 +75,7 @@ class PluginAuthController {
      */
     public function callback(): void {
         $pluginId = $_GET['id'] ?? $_GET['state'] ?? $_POST['state'] ?? '';
+        $ownerUserId = Workspace::getWorkspaceUserId();
         
         try {
             $plugin = $this->pluginManager->getPlugin($pluginId);
@@ -85,7 +88,7 @@ class PluginAuthController {
                 
             if (!empty($accountData['access_token'])) {
                 require_once __DIR__ . '/../Models/UsageManager.php';
-                if (!UsageManager::canAddAccount((int)$_SESSION['user_id'])) {
+                if (!UsageManager::canAddAccount($ownerUserId)) {
                     $_SESSION['error'] = "You have reached the maximum number of social accounts for your plan.";
                     header('Location: /accounts');
                     exit;
@@ -99,7 +102,7 @@ class PluginAuthController {
                 }
 
                 SocialAccount::save(
-                    (int)$_SESSION['user_id'],
+                    $ownerUserId,
                     $pluginId,
                     $accountData['platform_user_id'] ?? 'unknown',
                     $accountData['platform_name'] ?? $plugin->getName() . ' Account',
