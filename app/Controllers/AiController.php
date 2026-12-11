@@ -2,7 +2,8 @@
 // app/Controllers/AiController.php
 
 require_once __DIR__ . '/../Core/Config.php';
-require_once __DIR__ . '/../Models/UsageManager.php'; // Required for quota enforcement
+require_once __DIR__ . '/../Core/Workspace.php';
+require_once __DIR__ . '/../Models/UsageManager.php';
 
 class AiController {
 
@@ -14,15 +15,14 @@ class AiController {
 
         // Security check
         if (!isset($_SESSION['user_id'])) {
-            // Return standard JSON error format expected by frontend JS
             echo json_encode(['success' => false, 'error' => 'Unauthorized']);
             exit;
         }
 
-        $userId = (int)$_SESSION['user_id'];
+        Workspace::requirePermission('use_ai_compose', '/dashboard', true);
+        $userId = Workspace::getWorkspaceUserId();
 
-        // --- USAGE ENFORCEMENT ---
-        // Block the request if the user is out of AI credits
+        // --- USAGE ENFORCEMENT (against active workspace owner) ---
         if (!UsageManager::canGenerateAi($userId)) {
             echo json_encode(['success' => false, 'error' => 'Monthly AI credit limit reached. Please upgrade your plan.']);
             exit;
