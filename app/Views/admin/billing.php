@@ -222,6 +222,7 @@ setTimeout(window.checkBillingHash, 50);
                                         <th><?= __('group_code_header') ?? 'Group Code' ?></th>
                                         <th><?= __('price_header') ?? 'Price' ?></th>
                                         <th><?= __('cycle_header') ?? 'Cycle' ?></th>
+                                        <th><?= __('team_members_header') ?? 'Team Limit' ?></th>
                                         <th><?= __('table_status') ?? 'Status' ?></th>
                                         <th class="text-end"><?= __('actions') ?? 'Actions' ?></th>
                                     </tr>
@@ -244,6 +245,11 @@ setTimeout(window.checkBillingHash, 50);
                                             <td>
                                                 <span class="badge bg-info-subtle text-info border border-info-subtle">
                                                     <?= htmlspecialchars(__($plan['billing_cycle']) ?: ucfirst($plan['billing_cycle'])) ?>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                    <?= (int)($plan['max_team_members'] ?? 0) ?>
                                                 </span>
                                             </td>
                                             <td>
@@ -965,13 +971,17 @@ setTimeout(window.checkBillingHash, 50);
                         <input type="number" name="max_rss_posts" class="form-control form-control-sm" value="50" required>
                     </div>
 
-                    <div class="col-md-6 mt-3">
+                    <div class="col-md-4 mt-3">
                         <label class="form-label small fw-bold text-primary"><?= __('max_channel_automations') ?? 'Max Channel Automations' ?></label>
                         <input type="number" name="max_channel_automations" class="form-control form-control-sm" value="5" required>
                     </div>
-                    <div class="col-md-6 mt-3">
+                    <div class="col-md-4 mt-3">
                         <label class="form-label small fw-bold text-primary"><?= __('max_channel_posts_label') ?? 'Max Channel Automation Posts' ?></label>
                         <input type="number" name="max_channel_posts" class="form-control form-control-sm" value="50" required>
+                    </div>
+                    <div class="col-md-4 mt-3">
+                        <label class="form-label small fw-bold text-success"><?= __('max_team_members_label') ?? 'Max Team Members (0 = Disabled)' ?></label>
+                        <input type="number" min="0" name="max_team_members" class="form-control form-control-sm" value="0" required>
                     </div>
 
                     <hr class="my-3">
@@ -1116,13 +1126,17 @@ setTimeout(window.checkBillingHash, 50);
                         <input type="number" name="max_rss_posts" id="edit_max_rss_posts" class="form-control form-control-sm" required>
                     </div>
 
-                    <div class="col-md-6 mt-3">
+                    <div class="col-md-4 mt-3">
                         <label class="form-label small fw-bold text-primary"><?= __('max_channel_automations') ?? 'Max Channel Automations' ?></label>
                         <input type="number" name="max_channel_automations" id="edit_max_channel_automations" class="form-control form-control-sm" required>
                     </div>
-                    <div class="col-md-6 mt-3">
+                    <div class="col-md-4 mt-3">
                         <label class="form-label small fw-bold text-primary"><?= __('max_channel_posts_label') ?? 'Max Channel Automation Posts' ?></label>
                         <input type="number" name="max_channel_posts" id="edit_max_channel_posts" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4 mt-3">
+                        <label class="form-label small fw-bold text-success"><?= __('max_team_members_label') ?? 'Max Team Members (0 = Disabled)' ?></label>
+                        <input type="number" min="0" name="max_team_members" id="edit_max_team_members" class="form-control form-control-sm" required>
                     </div>
 
                     <hr class="my-3">
@@ -1210,6 +1224,7 @@ setTimeout(window.checkBillingHash, 50);
         document.getElementById('edit_max_rss_posts').value = plan.max_rss_posts !== undefined ? plan.max_rss_posts : 50;
         document.getElementById('edit_max_channel_automations').value = plan.max_channel_automations !== undefined ? plan.max_channel_automations : 5;
         document.getElementById('edit_max_channel_posts').value = plan.max_channel_posts !== undefined ? plan.max_channel_posts : 50;
+        document.getElementById('edit_max_team_members').value = plan.max_team_members !== undefined ? plan.max_team_members : 0;
         document.getElementById('edit_ai_credits_month').value = plan.ai_credits_month || 0;
         document.getElementById('edit_ai_credits_period').value = plan.ai_credits_period || 'monthly';
         document.getElementById('edit_ai_max_campaign_posts').value = plan.ai_max_campaign_posts || 0;
@@ -1267,10 +1282,11 @@ setTimeout(window.checkBillingHash, 50);
             '</div>';
         });
 
-        gridHtml += '<div class="col-12"><div class="p-2 border rounded bg-body-tertiary small d-flex justify-content-between">' +
+        gridHtml += '<div class="col-12"><div class="p-2 border rounded bg-body-tertiary small d-flex flex-wrap justify-content-between gap-2">' +
             '<span><strong>Storage Limit:</strong> ' + escapeHtml(user.max_storage_size || '1GB') + '</span>' +
             '<span><strong>Max Upload Size:</strong> ' + escapeHtml(user.max_upload_size || '50MB') + '</span>' +
             '<span><strong>Max Subs / List:</strong> ' + parseInt(user.max_subscribers_per_list || 0) + '</span>' +
+            '<span><strong>Max Team Members:</strong> ' + parseInt(user.max_team_members || 0) + '</span>' +
         '</div></div>';
 
         document.getElementById('detail_limits_grid').innerHTML = gridHtml;
