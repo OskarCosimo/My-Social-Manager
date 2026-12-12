@@ -297,6 +297,7 @@ CREATE TABLE `posts` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `source_link` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
   `tags` text COLLATE utf8mb4_bin DEFAULT NULL,
+  `title` varchar(255) COLLATE utf8mb4_bin DEFAULT NULL,
   `is_rss` tinyint(1) NOT NULL DEFAULT '0',
   `is_channel_automation` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
