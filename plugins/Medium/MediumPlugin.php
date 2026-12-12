@@ -141,6 +141,33 @@ class MediumPlugin implements SocialPluginInterface {
         ];
     }
 
+    /**
+     * Extract hashtags for Medium API v1 (up to 5 tags, max 25 characters each)
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $rawTag) {
+                $cleanTag = trim($rawTag);
+                // Medium ignores tags longer than 25 characters and uses up to 5 tags
+                if ($cleanTag !== '' && mb_strlen($cleanTag, 'UTF-8') <= 25) {
+                    $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                    if (!isset($tags[$lowerKey])) {
+                        $tags[$lowerKey] = $cleanTag;
+                        if (count($tags) >= 5) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_values($tags);
+    }
+
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
         return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
     }
@@ -161,6 +188,8 @@ class MediumPlugin implements SocialPluginInterface {
         // Prepare clean text and title
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        $tags = $this->extractHashtags($cleanText);
 
         $lines = explode("\n", $cleanText);
         $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Update ' . date('Y-m-d H:i');
@@ -184,6 +213,10 @@ class MediumPlugin implements SocialPluginInterface {
             'content'       => $htmlBody,
             'publishStatus' => 'public'
         ];
+
+        if (!empty($tags)) {
+            $postPayload['tags'] = $tags;
+        }
 
         if (!empty($sourceLink)) {
             $postPayload['canonicalUrl'] = $sourceLink;
