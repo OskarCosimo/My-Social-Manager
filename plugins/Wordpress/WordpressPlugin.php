@@ -172,13 +172,24 @@ class WordpressPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract clean hashtags from post text
+     * Merge explicit hidden post tags with hashtags extracted from post text
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
-
+    private function extractHashtags(string $text, array $explicitTags = []): array {
         $tags = [];
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            $cleanTag = trim(ltrim(trim((string)$rawTag), '#'));
+            if ($cleanTag !== '') {
+                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                if (!isset($tags[$lowerKey])) {
+                    $tags[$lowerKey] = $cleanTag;
+                }
+            }
+        }
+
+        // 2. Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $rawTag) {
                 $cleanTag = trim($rawTag);
@@ -266,10 +277,16 @@ class WordpressPlugin implements SocialPluginInterface {
     }
 
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
-        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
+        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null, []);
     }
 
-    public function publishPostWithLink(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPostWithLink(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $decoded = json_decode($accessToken, true);
         if (!is_array($decoded)) {
             return ['success' => false, 'error' => 'Invalid WordPress credentials stored.'];
@@ -285,8 +302,11 @@ class WordpressPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
-        // Extract hashtags and resolve WordPress term IDs
-        $tagNames = $this->extractHashtags($cleanText);
+        // Merge explicit hidden tags and text hashtags, then resolve WordPress term IDs
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tagNames = $this->extractHashtags($cleanText, $explicitTags);
         $tagIds = $this->resolveTagIds($siteUrl, $authHeader, $tagNames);
 
         // Generate clean post title (first 80 chars of text)
