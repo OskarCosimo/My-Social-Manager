@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Toplam kuyruk öğeleri ( hedeflere göre çok fazla):",
     "days": "günler",
     "remove": "Kaldırın",
-    "active": "Aktif"
+    "active": "Aktif",
+    "post_tags_optional": "Tags:)",
+    "post_tags_placeholder": "örneğin: teknoloji, haber, php (veya #teknoloji, #news)",
+    "post_tags_help": "Sema ile ayrı etiketler ( # 1 ile veya olmadan) Bu etiketler posta metninden gizli kalır ve adanmış etiket alanları destekleyen platformlara gönderilir. Sadece inline hashtags okuyan ağlar için, #hashtags doğrudan post text'de yaz."
 }

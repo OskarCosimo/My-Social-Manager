@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Totale elementi in coda (multiplicati da obiettivi):",
     "days": "giorni",
     "remove": "Rimuovi",
-    "active": "Attivo"
+    "active": "Attivo",
+    "post_tags_optional": "Tags (opzionale)",
+    "post_tags_placeholder": "esempio: tecnologia, notizie, php (o #tecnologia, #news)",
+    "post_tags_help": "Tag separate con virgole (con o senza #). Questi tag rimangono nascosti dal testo post e vengono inviati a piattaforme che supportano i campi tag dedicati. Per le reti che leggono solo hashtag in linea, scrivere #hashtags direttamente nel testo post."
 }

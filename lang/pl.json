@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Całkowite pozycje w kolejce (pomnożone przez cele):",
     "days": "dni",
     "remove": "Usuń",
-    "active": "Aktywne"
+    "active": "Aktywne",
+    "post_tags_optional": "Znaczniki (opcjonalne)",
+    "post_tags_placeholder": "przykład: technologia, news, php (or # technology, # news)",
+    "post_tags_help": "Oddzielne znaczniki z przecinkami (z # lub bez #). Te znaczniki pozostają ukryte przed tekstem pocztowym i są wysyłane na platformy, które wspierają dedykowane pola znaczników. Dla sieci, które czytają tylko hashtagi inline, napisz # hashtags bezpośrednio w tekście postowym."
 }

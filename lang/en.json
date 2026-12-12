@@ -919,5 +919,8 @@
   "ai_summary_queue_rows": "Total queued items (multiplied by targets):",
   "days": "days",
   "remove": "Remove",
-  "active": "Active"
+  "active": "Active",
+  "post_tags_optional": "Tags (Optional)",
+  "post_tags_placeholder": "example: technology, news, php (or #technology, #news)",
+  "post_tags_help": "Separate tags with commas (with or without #). These tags stay hidden from the post text and are sent to platforms that support dedicated tag fields. For networks that only read inline hashtags, write #hashtags directly in the post text."
 }

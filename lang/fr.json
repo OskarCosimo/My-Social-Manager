@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Total des éléments en attente (multipliés par cibles):",
     "days": "jours",
     "remove": "Supprimer",
-    "active": "Activité"
+    "active": "Activité",
+    "post_tags_optional": "Étiquettes (facultatives)",
+    "post_tags_placeholder": "exemple: technologie, nouvelles, php (ou #technologie, #news)",
+    "post_tags_help": "Séparer les balises avec les virgules (avec ou sans #). Ces balises restent cachées du texte de la publication et sont envoyées aux plateformes qui prennent en charge les champs de balise dédiés. Pour les réseaux qui ne lisent que les hashtags en ligne, écrivez #hashtags directement dans le texte de poste."
 }

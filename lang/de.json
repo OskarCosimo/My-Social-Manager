@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Gelöschte Positionen insgesamt (multipliziert mit Zielen):",
     "days": "tage",
     "remove": "Entfernen",
-    "active": "Aktiv"
+    "active": "Aktiv",
+    "post_tags_optional": "Tags (Optional)",
+    "post_tags_placeholder": "beispiel: technologie, nachrichten, php (oder #technology, #news)",
+    "post_tags_help": "Separate Tags mit Kommas (mit oder ohne #). Diese Tags bleiben vom Posttext verborgen und werden an Plattformen gesendet, die dedizierte Tagsfelder unterstützen. Für Netzwerke, die nur inline Hashtags lesen, schreiben Sie #hashtags direkt im Posttext."
 }

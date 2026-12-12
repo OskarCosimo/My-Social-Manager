@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Total de artículos obsoletos (multiplicados por objetivos):",
     "days": "días",
     "remove": "Retirar",
-    "active": "Activo"
+    "active": "Activo",
+    "post_tags_optional": "Etiquetas (opcional)",
+    "post_tags_placeholder": "ejemplo: tecnología, noticias, php (o #tecnología, #news)",
+    "post_tags_help": "Etiquetas separadas con comas (con o sin #). Estas etiquetas permanecen ocultas del texto post y se envían a plataformas que soportan campos de etiquetas dedicados. Para las redes que sólo leen hashtags inline, escriba #hashtags directamente en el texto post."
 }

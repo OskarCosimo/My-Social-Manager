@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Totalt köade objekt (multiplierade av mål):",
     "days": "dagar",
     "remove": "Ta bort",
-    "active": "Aktiv"
+    "active": "Aktiv",
+    "post_tags_optional": "Taggar (Optional)",
+    "post_tags_placeholder": "exempel: teknik, nyheter, php (eller #technology, #news)",
+    "post_tags_help": "Separata taggar med kommatecken (med eller utan #). Dessa taggar är dolda från posttexten och skickas till plattformar som stöder dedikerade tagfält. För nätverk som bara läser inline hashtags, skriv #hashtags direkt i posttexten."
 }

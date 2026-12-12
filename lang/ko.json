@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "총 누비질된 품목 (대상에 의해 곱한):",
     "days": "일 시",
     "remove": "기타 제품",
-    "active": "지원하다"
+    "active": "지원하다",
+    "post_tags_optional": "태그 (선택 사항)",
+    "post_tags_placeholder": "예 : 기술, 뉴스, php (또는 # 기술, # 뉴스)",
+    "post_tags_help": "Commas를 가진 분리되는 꼬리표 (# 없이). 이 태그는 게시물 텍스트에서 숨겨져 있으며 전용 태그 필드를 지원하는 플랫폼에 전송됩니다. inline hashtags만 읽는 네트워크를 위해, 포스트 텍스트에서 #hashtags를 직접 쓰기."
 }

@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Celkový počet položek ve frontě (vynásobený cíli):",
     "days": "dny",
     "remove": "Odstranit",
-    "active": "Aktivní"
+    "active": "Aktivní",
+    "post_tags_optional": "Značky (nepovinné)",
+    "post_tags_placeholder": "příklad: technologie, novinky, php (nebo # technologie, # novinky)",
+    "post_tags_help": "Samostatné značky s čárkou (s nebo bez #). Tyto značky zůstávají skryté z post textu a jsou zaslány na platformy, které podporují vyhrazená pole značky. Pro sítě, které čtou pouze inline hashtagy, napište # hashtagy přímo do post textu."
 }

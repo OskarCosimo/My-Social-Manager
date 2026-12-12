@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Totale posten in de wachtrij (vermenigvuldigd met doelstellingen):",
     "days": "dagen",
     "remove": "Verwijderen",
-    "active": "Actief"
+    "active": "Actief",
+    "post_tags_optional": "Tags (facultatief)",
+    "post_tags_placeholder": "voorbeeld: technologie, nieuws, php (of #technology, #news)",
+    "post_tags_help": "Aparte tags met komma's (met of zonder #). Deze tags blijven verborgen voor de posttekst en worden verzonden naar platforms die speciale tagvelden ondersteunen. Voor netwerken die alleen inline hashtags lezen, schrijf #hashtags direct in de posttekst."
 }

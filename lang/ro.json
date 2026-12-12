@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Total elemente cozi (multiplicate pe obiective):",
     "days": "zile",
     "remove": "Elimină",
-    "active": "Activ"
+    "active": "Activ",
+    "post_tags_optional": "Etichete (opțional)",
+    "post_tags_placeholder": "exemplu: tehnologie, știri, php (sau #tehnologie, #news)",
+    "post_tags_help": "Etichete separate cu virgulă (cu sau fără #). Aceste etichete rămân ascunse de textul postat și sunt trimise pe platforme care susțin câmpurile de etichete dedicate. Pentru rețelele care citesc doar hashtag-uri inline, scrieți #hashtags direct în textul poștal."
 }

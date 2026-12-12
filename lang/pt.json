@@ -919,5 +919,8 @@
     "ai_summary_queue_rows": "Total de itens em fila (multiplicados por alvos):",
     "days": "dias",
     "remove": "Remover",
-    "active": "Activo"
+    "active": "Activo",
+    "post_tags_optional": "Etiquetas (Opcional)",
+    "post_tags_placeholder": "exemplo: technology, news, php (ou #technology, #news)",
+    "post_tags_help": "Separe tags com vírgulas (com ou sem #). Essas tags permanecem ocultas do texto de post e são enviadas para plataformas que suportam campos de tag dedicados. Para redes que só lêem hashtags em linha, escreva #hashtags diretamente no texto do post."
 }
