@@ -214,8 +214,14 @@ class MediumPlugin implements SocialPluginInterface {
             : [];
         $tags = $this->extractHashtags($cleanText, $explicitTags);
 
-        $lines = explode("\n", $cleanText);
-        $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Update ' . date('Y-m-d H:i');
+        // Use explicit post_title when supplied, otherwise fall back to the first line of text
+        $explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
+        if ($explicitTitle !== '') {
+            $title = mb_substr($explicitTitle, 0, 100);
+        } else {
+            $lines = explode("\n", $cleanText);
+            $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Update ' . date('Y-m-d H:i');
+        }
 
         // Build HTML body
         $htmlBody = "<h1>" . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . "</h1>";
