@@ -220,6 +220,43 @@ class YoutubePlugin implements SocialPluginInterface {
         ];
     }
 
+    /**
+     * Extract clean hashtags for YouTube snippet.tags within the 500-character total limit
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        $totalLength = 0;
+
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $rawTag) {
+                $cleanTag = trim($rawTag);
+                if ($cleanTag === '') {
+                    continue;
+                }
+
+                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                if (isset($tags[$lowerKey])) {
+                    continue;
+                }
+
+                // YouTube limits total tag characters (including separators) to 500
+                $tagLen = mb_strlen($cleanTag, 'UTF-8');
+                $projectedLength = $totalLength + $tagLen + ($totalLength > 0 ? 1 : 0);
+                if ($projectedLength > 480) {
+                    break;
+                }
+
+                $tags[$lowerKey] = $cleanTag;
+                $totalLength = $projectedLength;
+            }
+        }
+
+        return array_values($tags);
+    }
+
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
         return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
     }
@@ -249,21 +286,29 @@ class YoutubePlugin implements SocialPluginInterface {
         }
 
         // Prepare video metadata
-        $cleanLines = array_values(array_filter(array_map('trim', explode("\n", strip_tags(html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8'))))));
+        $rawPlainText = trim(strip_tags(html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $cleanLines = array_values(array_filter(array_map('trim', explode("\n", $rawPlainText))));
         $title = !empty($cleanLines[0]) ? mb_strimwidth($cleanLines[0], 0, 95, '...') : 'New Video';
+        $tags = $this->extractHashtags($rawPlainText);
         
-        $description = trim(strip_tags(html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $description = $rawPlainText;
         if (!empty($sourceLink) && !str_contains($description, $sourceLink)) {
             $description .= "\n\n" . $sourceLink;
         }
 
         // STEP 1: Initialize Resumable Upload Session
+        $snippet = [
+            'title'       => $title,
+            'description' => $description,
+            'categoryId'  => '22'
+        ];
+
+        if (!empty($tags)) {
+            $snippet['tags'] = $tags;
+        }
+
         $metadata = json_encode([
-            'snippet' => [
-                'title'       => $title,
-                'description' => $description,
-                'categoryId'  => '22'
-            ],
+            'snippet' => $snippet,
             'status' => [
                 'privacyStatus'           => 'public',
                 'selfDeclaredMadeForKids' => false
