@@ -63,6 +63,39 @@ class ComposeController {
         require_once __DIR__ . '/../Views/compose/index.php';
     }
 
+    /**
+     * Normalize user-supplied tags input into a clean comma-separated string without leading '#'
+     */
+    private function normalizeTagsInput(string $rawTags): ?string {
+        $trimmed = trim($rawTags);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        // Split by commas; if no commas are present and '#' is used, also allow space-separated hashtags
+        if (str_contains($trimmed, ',')) {
+            $parts = explode(',', $trimmed);
+        } elseif (str_contains($trimmed, '#')) {
+            $parts = preg_split('/\s+/u', $trimmed) ?: [];
+        } else {
+            $parts = [$trimmed];
+        }
+
+        $cleanTags = [];
+        foreach ($parts as $part) {
+            $tag = trim(ltrim(trim($part), '#'));
+            if ($tag === '') {
+                continue;
+            }
+            $lowerKey = mb_strtolower($tag, 'UTF-8');
+            if (!isset($cleanTags[$lowerKey])) {
+                $cleanTags[$lowerKey] = $tag;
+            }
+        }
+
+        return !empty($cleanTags) ? implode(',', array_values($cleanTags)) : null;
+    }
+
     public function publish(): void {
         if (!isset($_SESSION['user_id'])) exit;
 
@@ -77,8 +110,9 @@ class ComposeController {
         $targetMailingLists = Workspace::can('manage_mailing_lists') ? ($_POST['target_mailing_lists'] ?? []) : [];
         $scheduledInput = $_POST['scheduled_time'] ?? ($_POST['scheduled_at'] ?? '');
         
-        // Catch the new source link input
+        // Catch the source link and hidden tags input
         $sourceLink = !empty($_POST['source_link']) ? trim($_POST['source_link']) : null;
+        $normalizedTags = $this->normalizeTagsInput((string)($_POST['tags'] ?? ''));
         
         // Catch the attached media array
         $mediaUrls = $_POST['media_urls'] ?? [];
@@ -135,8 +169,8 @@ class ComposeController {
                 $db = Database::getInstance();
                 
                 $stmt = $db->prepare("
-                    INSERT INTO posts (user_id, created_by_user_id, social_account_id, content, media_urls, source_link, status, scheduled_for, scheduled_at) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO posts (user_id, created_by_user_id, social_account_id, content, media_urls, source_link, tags, status, scheduled_for, scheduled_at) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
 
                 foreach ($validAccountIds as $accountId) {
@@ -147,6 +181,7 @@ class ComposeController {
                         $content, 
                         $mediaUrlJson, 
                         $sourceLink,
+                        $normalizedTags,
                         $postStatus,
                         $scheduledForUTC,
                         $scheduledForUTC
