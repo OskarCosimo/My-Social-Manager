@@ -224,6 +224,14 @@ foreach ($posts as $post) {
                     }
                 }
 
+                // Pass post-level title (if any) to plugins via platformSettings['post_title']
+                if (!empty($post['title'])) {
+                    $cleanPostTitle = trim(strip_tags((string)$post['title']));
+                    if ($cleanPostTitle !== '') {
+                        $platformSettings['post_title'] = $cleanPostTitle;
+                    }
+                }
+
                 $cleanContent = $post['content'];
                 $sourceLink = $post['source_link'] ?? null;
                 $result = null;
