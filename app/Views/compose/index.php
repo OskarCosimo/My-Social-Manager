@@ -193,6 +193,15 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
                                 <small class="text-body-secondary"><?= __('direct_link_help') ?></small>
                             </div>
 
+                            <!-- Tags Section (Hidden from post body, sent to platforms with dedicated tag fields) -->
+                            <div class="p-3 bg-body-tertiary border rounded shadow-sm mt-3">
+                                <label for="tags-input" class="form-label fw-bold text-body-emphasis mb-2 d-inline-flex align-items-center gap-1">
+                                    <i class="bi bi-tags"></i> <?= __('post_tags_optional') ?>
+                                </label>
+                                <input type="text" name="tags" id="tags-input" class="form-control" placeholder="<?= htmlspecialchars(__('post_tags_placeholder'), ENT_QUOTES, 'UTF-8') ?>">
+                                <small class="text-body-secondary d-block mt-1"><?= __('post_tags_help') ?></small>
+                            </div>
+
                             <!-- Media Attachments Section -->
                             <div class="p-3 bg-body-tertiary border rounded shadow-sm mt-3">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
