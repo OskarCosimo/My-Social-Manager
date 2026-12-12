@@ -389,6 +389,31 @@ class TumblrPlugin implements SocialPluginInterface {
     }
 
     /**
+     * Extract clean hashtags from post text for Tumblr NPF tags array
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $tag) {
+                $cleanTag = trim($tag);
+                // Tumblr enforces a 139-character limit per tag
+                if ($cleanTag !== '' && mb_strlen($cleanTag, 'UTF-8') <= 139) {
+                    $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                    if (!isset($tags[$lowerKey])) {
+                        $tags[$lowerKey] = $cleanTag;
+                    }
+                }
+            }
+        }
+
+        // Tumblr API accepts up to 30 tags per post
+        return array_slice(array_values($tags), 0, 30);
+    }
+
+    /**
      * Scrape OpenGraph metadata to enrich Tumblr link preview blocks
      */
     private function fetchUrlMetadata(string $url): array {
@@ -506,6 +531,9 @@ class TumblrPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $formattedContent = preg_replace('/<\/p>/i', "\n\n", $formattedContent);
         $plainText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        // Extract hashtags from post text before appending sourceLink
+        $tags = $this->extractHashtags($plainText);
 
         // Identify primary link for the preview card
         $primaryLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -631,6 +659,11 @@ class TumblrPlugin implements SocialPluginInterface {
         $postPayload = [
             'content' => $contentBlocks
         ];
+
+        // Attach extracted hashtags to Tumblr NPF payload
+        if (!empty($tags)) {
+            $postPayload['tags'] = $tags;
+        }
 
         $jsonPayload = json_encode($postPayload);
 
