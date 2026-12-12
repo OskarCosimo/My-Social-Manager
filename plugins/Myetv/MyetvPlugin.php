@@ -422,6 +422,7 @@ class MyetvPlugin implements SocialPluginInterface {
             ? $platformSettings['post_tags']
             : [];
         $tags = $this->extractHashtags($plainContent, $explicitTags);
+        $postTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
 
         // Detect URL from content when posting manually without an explicit sourceLink
         $effectiveLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -442,6 +443,11 @@ class MyetvPlugin implements SocialPluginInterface {
             'geoip_access'           => $normalized['geoip_access'],
             'geoip_visibility'       => $normalized['geoip_visibility'],
         ];
+
+        // Attach explicit title when provided (e.g., for media attachments)
+        if ($postTitle !== '') {
+            $payload['title'] = $postTitle;
+        }
 
         // Attach merged tags as a comma-separated string when present
         if (!empty($tags)) {
