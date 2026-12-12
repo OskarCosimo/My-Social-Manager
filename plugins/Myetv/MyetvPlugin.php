@@ -342,6 +342,29 @@ class MyetvPlugin implements SocialPluginInterface {
     }
 
     /**
+     * Extract clean hashtags from post text for MYETV publishcontents API
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $tag) {
+                $cleanTag = trim($tag);
+                if ($cleanTag !== '') {
+                    $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                    if (!isset($tags[$lowerKey])) {
+                        $tags[$lowerKey] = $cleanTag;
+                    }
+                }
+            }
+        }
+
+        return array_values($tags);
+    }
+
+    /**
      * Execute HTTP POST request to MYETV publishcontents API
      */
     private function sendPublishRequest(array $payload, string $bearerToken): array {
@@ -384,6 +407,7 @@ class MyetvPlugin implements SocialPluginInterface {
 
         $normalized = MyetvOptionsService::normalizeSettings($platformSettings);
         $plainContent = trim(html_entity_decode(strip_tags($content)));
+        $tags = $this->extractHashtags($plainContent);
 
         // Detect URL from content when posting manually without an explicit sourceLink
         $effectiveLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -404,6 +428,11 @@ class MyetvPlugin implements SocialPluginInterface {
             'geoip_access'           => $normalized['geoip_access'],
             'geoip_visibility'       => $normalized['geoip_visibility'],
         ];
+
+        // Attach extracted hashtags as a comma-separated string when present
+        if (!empty($tags)) {
+            $payload['tags'] = implode(',', $tags);
+        }
 
         // Attach mutually exclusive GeoIP country list when GeoIP access or visibility is enabled
         if (($normalized['geoip_access'] === 1 || $normalized['geoip_visibility'] === 1) && !empty($normalized['geoip_countries'])) {
