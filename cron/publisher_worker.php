@@ -206,6 +206,24 @@ foreach ($posts as $post) {
                     }
                 }
 
+                // Pass post-level hidden tags (if any) to plugins via platformSettings['post_tags']
+                if (!empty($post['tags'])) {
+                    $rawTagsList = is_string($post['tags']) ? explode(',', $post['tags']) : (array)$post['tags'];
+                    $cleanPostTags = [];
+                    foreach ($rawTagsList as $t) {
+                        $tag = trim(ltrim(trim((string)$t), '#'));
+                        if ($tag !== '') {
+                            $lowerKey = mb_strtolower($tag, 'UTF-8');
+                            if (!isset($cleanPostTags[$lowerKey])) {
+                                $cleanPostTags[$lowerKey] = $tag;
+                            }
+                        }
+                    }
+                    if (!empty($cleanPostTags)) {
+                        $platformSettings['post_tags'] = array_values($cleanPostTags);
+                    }
+                }
+
                 $cleanContent = $post['content'];
                 $sourceLink = $post['source_link'] ?? null;
                 $result = null;
