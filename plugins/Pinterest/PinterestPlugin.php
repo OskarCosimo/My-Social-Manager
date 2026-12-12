@@ -184,92 +184,113 @@ if (!$boardId) {
 return ['success' => false, 'error' => 'No Pinterest board found for this account.'];
 }
 
-$plainDescription = trim(html_entity_decode(strip_tags($content)));
-$explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
+$formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
+$formattedContent = preg_replace('/<\/p>/i', "\n\n", $formattedContent);
+    $rawDescription = trim(html_entity_decode(strip_tags($formattedContent), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
-$data = [
-'board_id' => $boardId,
-'media_source' => [
-'source_type' => 'image_url',
-'url' => $mediaUrls[0]
-],
-'description' => $plainDescription
-];
+    // Identify outbound link
+    $effectiveLink = !empty($sourceLink) ? trim($sourceLink) : null;
+    if (!$effectiveLink && preg_match('/https?:\/\/[^\s<>"\'\)]+/u', $rawDescription, $matchedUrl)) {
+        $effectiveLink = $matchedUrl[0];
+    }
 
-// Attach Pin title (Pinterest API v5 allows up to 100 characters)
-if ($explicitTitle !== '') {
-$data['title'] = mb_substr($explicitTitle, 0, 100);
-}
+    // Strip the destination link from description to save character space for actual text
+    $cleanDescription = $rawDescription;
+    if ($effectiveLink) {
+        $cleanDescription = trim(str_replace($effectiveLink, '', $cleanDescription));
+    }
 
-// Attach outbound link to the Pinterest Pin if provided
-if (!empty($sourceLink)) {
-$data['link'] = $sourceLink;
-}
+    // Pinterest API v5 strictly enforces description maxLength = 800
+    $maxDescLength = 800;
+    if (mb_strlen($cleanDescription, 'UTF-8') > $maxDescLength) {
+        $cleanDescription = mb_substr($cleanDescription, 0, $maxDescLength - 3, 'UTF-8') . '...';
+    }
 
-$ch = curl_init(self::API_BASE . '/pins');
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
-curl_setopt($ch, CURLOPT_HTTPHEADER, [
-"Authorization: Bearer {$accessToken}",
-"Content-Type: application/json"
-]);
+    $explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
 
-$resultRaw = curl_exec($ch);
-curl_close($ch);
-$response = json_decode($resultRaw, true);
+    $data = [
+        'board_id' => $boardId,
+        'media_source' => [
+            'source_type' => 'image_url',
+            'url' => $mediaUrls[0]
+        ],
+        'description' => $cleanDescription
+    ];
 
-if (isset($response['code']) || isset($response['message'])) {
-return ['success' => false, 'error' => $response['message'] ?? 'API Error'];
-}
+    // Attach Pin title (Pinterest API v5 allows up to 100 characters)
+    if ($explicitTitle !== '') {
+        $data['title'] = mb_substr($explicitTitle, 0, 100, 'UTF-8');
+    }
 
-return ['success' => true, 'post_id' => $response['id'] ?? null];
+    // Attach outbound destination link to the Pin
+    if (!empty($effectiveLink)) {
+        $data['link'] = $effectiveLink;
+    }
+
+    $ch = curl_init(self::API_BASE . '/pins');
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        "Authorization: Bearer {$accessToken}",
+        "Content-Type: application/json"
+    ]);
+    
+    $resultRaw = curl_exec($ch);
+    curl_close($ch);
+    $response = json_decode($resultRaw, true);
+
+    if (isset($response['code']) || isset($response['message'])) {
+        return ['success' => false, 'error' => $response['message'] ?? 'API Error'];
+    }
+
+    return ['success' => true, 'post_id' => $response['id'] ?? null];
 }
 
 private function curlGet(string $url, string $token): array {
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$token}"]);
-$result = curl_exec($ch);
-curl_close($ch);
-return json_decode($result, true) ?? [];
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$token}"]);
+    $result = curl_exec($ch);
+    curl_close($ch);
+    return json_decode($result, true) ?? [];
 }
 
 /**
-* Instructions displayed to the administrator in the Admin Plugins Config tab
-*/
+ * Instructions displayed to the administrator in the Admin Plugins Config tab
+ */
 public function getAdminInstructionsHtml(): string {
-$callbackUrl = Config::APP_URL . '/plugin/callback';
+    $callbackUrl = Config::APP_URL . '/plugin/callback';
 
-return '
-<div class="mb-3">
-<h6 class="fw-bold text-primary mb-1">Step 1: Open Pinterest Developers Portal</h6>
-<p class="text-muted small mb-0">
-Go to <a href="https://developers.pinterest.com/apps/" target="_blank" class="fw-bold">Pinterest Developers Portal</a> and click <strong>Create app</strong>.
-</p>
-</div>
+    return '
+    <div class="mb-3">
+        <h6 class="fw-bold text-primary mb-1">Step 1: Open Pinterest Developers Portal</h6>
+        <p class="text-muted small mb-0">
+            Go to <a href="https://developers.pinterest.com/apps/" target="_blank" class="fw-bold">Pinterest Developers Portal</a> and click <strong>Create app</strong>.
+        </p>
+    </div>
 
-<hr class="my-3 text-muted">
+    <hr class="my-3 text-muted">
 
-<div class="mb-3">
-<h6 class="fw-bold text-primary mb-1">Step 2: Add Redirect URI</h6>
-<p class="text-muted small mb-1">
-In your App settings under <strong>Redirect URIs</strong>, add the following callback URL:
-</p>
-<div class="input-group input-group-sm mb-2">
-<input type="text" class="form-control font-monospace" id="adminPinterestRedirect" value="' . htmlspecialchars($callbackUrl) . '" readonly>
-<button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById(\'adminPinterestRedirect\').value); this.innerText=\'Copied!\';">Copy URI</button>
-</div>
-</div>
+    <div class="mb-3">
+        <h6 class="fw-bold text-primary mb-1">Step 2: Add Redirect URI</h6>
+        <p class="text-muted small mb-1">
+            In your App settings under <strong>Redirect URIs</strong>, add the following callback URL:
+        </p>
+        <div class="input-group input-group-sm mb-2">
+            <input type="text" class="form-control font-monospace" id="adminPinterestRedirect" value="' . htmlspecialchars($callbackUrl) . '" readonly>
+            <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById(\'adminPinterestRedirect\').value); this.innerText=\'Copied!\';">Copy URI</button>
+        </div>
+    </div>
 
-<hr class="my-3 text-muted">
+    <hr class="my-3 text-muted">
 
-<div>
-<h6 class="fw-bold text-primary mb-1">Step 3: Copy App Credentials</h6>
-<p class="text-muted small mb-0">
-Copy the <strong>App ID</strong> (Consumer ID) and <strong>App Secret Key</strong> and paste them into the configuration form below.
-</p>
-</div>
-';
+    <div>
+        <h6 class="fw-bold text-primary mb-1">Step 3: Copy App Credentials</h6>
+        <p class="text-muted small mb-0">
+            Copy the <strong>App ID</strong> (Consumer ID) and <strong>App Secret Key</strong> and paste them into the configuration form below.
+        </p>
+    </div>
+    ';
 }
 }
