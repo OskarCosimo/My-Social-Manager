@@ -110,12 +110,14 @@ class ComposeController {
         $targetMailingLists = Workspace::can('manage_mailing_lists') ? ($_POST['target_mailing_lists'] ?? []) : [];
         $scheduledInput = $_POST['scheduled_time'] ?? ($_POST['scheduled_at'] ?? '');
         
-        // Catch the source link and hidden tags input
+        // Catch the source link, hidden tags, and media attachments
         $sourceLink = !empty($_POST['source_link']) ? trim($_POST['source_link']) : null;
         $normalizedTags = $this->normalizeTagsInput((string)($_POST['tags'] ?? ''));
-        
-        // Catch the attached media array
         $mediaUrls = $_POST['media_urls'] ?? [];
+
+        // Keep media title only when at least one media file is attached
+        $rawTitle = trim(strip_tags((string)($_POST['title'] ?? '')));
+        $postTitle = (!empty($mediaUrls) && $rawTitle !== '') ? mb_substr($rawTitle, 0, 255) : null;
 
         // Validate that selected social accounts actually belong to the active workspace owner
         $validAccountIds = [];
@@ -133,6 +135,8 @@ class ComposeController {
 
         if (empty($content) && empty($mediaUrls) && empty($sourceLink)) {
             $_SESSION['error'] = "Post content, media, and link cannot all be empty.";
+        } elseif (!empty($mediaUrls) && $postTitle === null) {
+            $_SESSION['error'] = "Please enter a title for the attached media content.";
         } elseif (empty($validAccountIds) && empty($targetMailingLists)) {
             $_SESSION['error'] = "Please select at least one social account or mailing list.";
         } else {
@@ -169,8 +173,8 @@ class ComposeController {
                 $db = Database::getInstance();
                 
                 $stmt = $db->prepare("
-                    INSERT INTO posts (user_id, created_by_user_id, social_account_id, content, media_urls, source_link, tags, status, scheduled_for, scheduled_at) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO posts (user_id, created_by_user_id, social_account_id, content, media_urls, source_link, tags, title, status, scheduled_for, scheduled_at) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
 
                 foreach ($validAccountIds as $accountId) {
@@ -182,6 +186,7 @@ class ComposeController {
                         $mediaUrlJson, 
                         $sourceLink,
                         $normalizedTags,
+                        $postTitle,
                         $postStatus,
                         $scheduledForUTC,
                         $scheduledForUTC
@@ -220,6 +225,9 @@ class ComposeController {
                         $subject = $item['info'] ? $item['info']['name'] : "Newsletter Update";
 
                         $htmlBody = "<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>";
+                        if ($postTitle !== null) {
+                            $htmlBody .= "<h2 style='margin-top: 0;'>" . htmlspecialchars($postTitle, ENT_QUOTES, 'UTF-8') . "</h2>";
+                        }
                         $htmlBody .= $content;
 
                         if (!empty($sourceLink)) {
