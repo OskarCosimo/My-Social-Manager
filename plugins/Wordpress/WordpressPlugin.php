@@ -171,6 +171,100 @@ class WordpressPlugin implements SocialPluginInterface {
         ];
     }
 
+    /**
+     * Extract clean hashtags from post text
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $rawTag) {
+                $cleanTag = trim($rawTag);
+                if ($cleanTag !== '') {
+                    $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                    if (!isset($tags[$lowerKey])) {
+                        $tags[$lowerKey] = $cleanTag;
+                    }
+                }
+            }
+        }
+
+        return array_values($tags);
+    }
+
+    /**
+     * Resolve tag names to WordPress numeric term IDs (creating missing tags when permitted)
+     */
+    private function resolveTagIds(string $siteUrl, string $authHeader, array $tagNames): array {
+        if (empty($tagNames)) {
+            return [];
+        }
+
+        $tagIds = [];
+        $tagsEndpoint = "{$siteUrl}/wp-json/wp/v2/tags";
+
+        foreach ($tagNames as $tagName) {
+            // Try creating the tag first; WordPress returns term_exists + term_id if it already exists
+            $ch = curl_init($tagsEndpoint);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['name' => $tagName]));
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                "Authorization: {$authHeader}",
+                "Content-Type: application/json",
+                "Accept: application/json"
+            ]);
+            $resRaw = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            $res = json_decode((string)$resRaw, true) ?? [];
+
+            if ($httpCode === 201 && !empty($res['id'])) {
+                $tagIds[] = (int)$res['id'];
+                continue;
+            }
+
+            if ($httpCode === 400 && ($res['code'] ?? '') === 'term_exists' && !empty($res['data']['term_id'])) {
+                $tagIds[] = (int)$res['data']['term_id'];
+                continue;
+            }
+
+            // Fallback lookup by search query if creation failed or user cannot create new tags
+            $searchUrl = $tagsEndpoint . '?search=' . urlencode($tagName) . '&per_page=10';
+            $chGet = curl_init($searchUrl);
+            curl_setopt($chGet, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($chGet, CURLOPT_TIMEOUT, 8);
+            curl_setopt($chGet, CURLOPT_HTTPHEADER, [
+                "Authorization: {$authHeader}",
+                "Accept: application/json"
+            ]);
+            $getRaw = curl_exec($chGet);
+            $getCode = curl_getinfo($chGet, CURLINFO_HTTP_CODE);
+            curl_close($chGet);
+
+            if ($getCode === 200) {
+                $terms = json_decode((string)$getRaw, true);
+                if (is_array($terms)) {
+                    $targetLower = mb_strtolower($tagName, 'UTF-8');
+                    foreach ($terms as $term) {
+                        $termName = mb_strtolower((string)($term['name'] ?? ''), 'UTF-8');
+                        $termSlug = mb_strtolower((string)($term['slug'] ?? ''), 'UTF-8');
+                        if (($termName === $targetLower || $termSlug === $targetLower) && !empty($term['id'])) {
+                            $tagIds[] = (int)$term['id'];
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($tagIds));
+    }
+
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
         return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
     }
@@ -190,6 +284,10 @@ class WordpressPlugin implements SocialPluginInterface {
         // Format HTML content
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        // Extract hashtags and resolve WordPress term IDs
+        $tagNames = $this->extractHashtags($cleanText);
+        $tagIds = $this->resolveTagIds($siteUrl, $authHeader, $tagNames);
 
         // Generate clean post title (first 80 chars of text)
         $lines = explode("\n", $cleanText);
@@ -216,6 +314,10 @@ class WordpressPlugin implements SocialPluginInterface {
 
         if ($featuredMediaId) {
             $postData['featured_media'] = $featuredMediaId;
+        }
+
+        if (!empty($tagIds)) {
+            $postData['tags'] = $tagIds;
         }
 
         $ch = curl_init($postsUrl);
