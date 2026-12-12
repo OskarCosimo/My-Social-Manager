@@ -370,6 +370,14 @@ try {
         }
     }
 
+    // v.1.1.0
+    // Migration: Add optional title column on posts for media/article platforms
+    if (migration_table_exists($pdo, 'posts')) {
+        if (!migration_column_exists($pdo, 'posts', 'title')) {
+            $pdo->exec("ALTER TABLE `posts` ADD COLUMN `title` VARCHAR(255) COLLATE utf8mb4_bin DEFAULT NULL AFTER `tags`");
+        }
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
