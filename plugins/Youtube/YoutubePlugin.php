@@ -221,36 +221,50 @@ class YoutubePlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract clean hashtags for YouTube snippet.tags within the 500-character total limit
+     * Merge explicit hidden post tags with text hashtags for YouTube snippet.tags within the 500-char total limit
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
-
+    private function extractHashtags(string $text, array $explicitTags = []): array {
         $tags = [];
         $totalLength = 0;
 
+        $addTag = static function (string $rawTag) use (&$tags, &$totalLength): bool {
+            // Strip leading '#' and forbidden '<' / '>' characters
+            $cleanTag = trim(str_replace(['<', '>'], '', ltrim(trim($rawTag), '#')));
+            if ($cleanTag === '') {
+                return true;
+            }
+
+            $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+            if (isset($tags[$lowerKey])) {
+                return true;
+            }
+
+            // YouTube limits total tag characters (including separators) to 500
+            $tagLen = mb_strlen($cleanTag, 'UTF-8');
+            $projectedLength = $totalLength + $tagLen + ($totalLength > 0 ? 1 : 0);
+            if ($projectedLength > 480) {
+                return false;
+            }
+
+            $tags[$lowerKey] = $cleanTag;
+            $totalLength = $projectedLength;
+            return true;
+        };
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            if (!$addTag((string)$rawTag)) {
+                return array_values($tags);
+            }
+        }
+
+        // 2. Strip URLs and extract inline hashtags from text
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $rawTag) {
-                $cleanTag = trim($rawTag);
-                if ($cleanTag === '') {
-                    continue;
-                }
-
-                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
-                if (isset($tags[$lowerKey])) {
-                    continue;
-                }
-
-                // YouTube limits total tag characters (including separators) to 500
-                $tagLen = mb_strlen($cleanTag, 'UTF-8');
-                $projectedLength = $totalLength + $tagLen + ($totalLength > 0 ? 1 : 0);
-                if ($projectedLength > 480) {
+                if (!$addTag((string)$rawTag)) {
                     break;
                 }
-
-                $tags[$lowerKey] = $cleanTag;
-                $totalLength = $projectedLength;
             }
         }
 
@@ -258,13 +272,19 @@ class YoutubePlugin implements SocialPluginInterface {
     }
 
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
-        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
+        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null, []);
     }
 
     /**
      * Publish video to YouTube via official Resumable Upload protocol
      */
-    public function publishPostWithLink(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPostWithLink(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $decoded = json_decode($accessToken, true);
         $tokenData = is_array($decoded) ? $decoded : ['token' => $accessToken];
         $realToken = $this->getValidAccessToken($tokenData);
@@ -289,7 +309,11 @@ class YoutubePlugin implements SocialPluginInterface {
         $rawPlainText = trim(strip_tags(html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $cleanLines = array_values(array_filter(array_map('trim', explode("\n", $rawPlainText))));
         $title = !empty($cleanLines[0]) ? mb_strimwidth($cleanLines[0], 0, 95, '...') : 'New Video';
-        $tags = $this->extractHashtags($rawPlainText);
+
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tags = $this->extractHashtags($rawPlainText, $explicitTags);
         
         $description = $rawPlainText;
         if (!empty($sourceLink) && !str_contains($description, $sourceLink)) {
