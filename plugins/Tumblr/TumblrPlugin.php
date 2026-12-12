@@ -554,6 +554,7 @@ class TumblrPlugin implements SocialPluginInterface {
             ? $platformSettings['post_tags']
             : [];
         $tags = $this->extractHashtags($plainText, $explicitTags);
+        $postTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
 
         // Identify primary link for the preview card
         $primaryLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -569,6 +570,15 @@ class TumblrPlugin implements SocialPluginInterface {
         }
 
         $contentBlocks = [];
+
+        // 0. Add heading1 title block when an explicit title is supplied
+        if ($postTitle !== '') {
+            $contentBlocks[] = [
+                'type'    => 'text',
+                'subtype' => 'heading1',
+                'text'    => $postTitle
+            ];
+        }
 
         // 1. Add image blocks if any media URLs are attached
         if (!empty($mediaUrls)) {
