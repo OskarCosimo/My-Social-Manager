@@ -342,13 +342,24 @@ class MyetvPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract clean hashtags from post text for MYETV publishcontents API
+     * Merge explicit hidden post tags with hashtags extracted from post text
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
-
+    private function extractHashtags(string $text, array $explicitTags = []): array {
         $tags = [];
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            $cleanTag = trim(ltrim(trim((string)$rawTag), '#'));
+            if ($cleanTag !== '') {
+                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                if (!isset($tags[$lowerKey])) {
+                    $tags[$lowerKey] = $cleanTag;
+                }
+            }
+        }
+
+        // 2. Strip URLs and extract inline hashtags from text
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $tag) {
                 $cleanTag = trim($tag);
@@ -407,7 +418,10 @@ class MyetvPlugin implements SocialPluginInterface {
 
         $normalized = MyetvOptionsService::normalizeSettings($platformSettings);
         $plainContent = trim(html_entity_decode(strip_tags($content)));
-        $tags = $this->extractHashtags($plainContent);
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tags = $this->extractHashtags($plainContent, $explicitTags);
 
         // Detect URL from content when posting manually without an explicit sourceLink
         $effectiveLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -429,7 +443,7 @@ class MyetvPlugin implements SocialPluginInterface {
             'geoip_visibility'       => $normalized['geoip_visibility'],
         ];
 
-        // Attach extracted hashtags as a comma-separated string when present
+        // Attach merged tags as a comma-separated string when present
         if (!empty($tags)) {
             $payload['tags'] = implode(',', $tags);
         }
@@ -500,7 +514,7 @@ class MyetvPlugin implements SocialPluginInterface {
         <div class="mb-3">
             <h6 class="fw-bold text-primary mb-1">Step 1: Open MYETV Developers</h6>
             <p class="text-muted small mb-0">
-                Go to the <a href="https://developers.myetv.tv/" target="_blank" class="fw-bold">MYETV Developer Console</a> and create or select your OAuth App.
+                Go to <a href="https://developers.myetv.tv/" target="_blank" class="fw-bold">MYETV Developer Console</a> and create or select your OAuth App.
             </p>
         </div>
 
