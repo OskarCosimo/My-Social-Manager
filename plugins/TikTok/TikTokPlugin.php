@@ -222,10 +222,16 @@ class TikTokPlugin implements SocialPluginInterface {
     }
 
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
-        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
+        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null, []);
     }
 
-    public function publishPostWithLink(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPostWithLink(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $decoded = json_decode($accessToken, true);
         if (!is_array($decoded)) {
             return ['success' => false, 'error' => 'Invalid TikTok credentials.'];
@@ -236,6 +242,16 @@ class TikTokPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $formattedContent = preg_replace('/<\/p>/i', "\n\n", $formattedContent);
         $cleanMessage = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+
+        // Prepend explicit media title to the video caption if provided and not already present
+        $explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
+        if ($explicitTitle !== '') {
+            if ($cleanMessage === '') {
+                $cleanMessage = $explicitTitle;
+            } elseif (mb_stripos($cleanMessage, $explicitTitle, 0, 'UTF-8') !== 0) {
+                $cleanMessage = $explicitTitle . "\n\n" . $cleanMessage;
+            }
+        }
 
         if (!empty($sourceLink)) {
             $cleanMessage .= " " . $sourceLink;
