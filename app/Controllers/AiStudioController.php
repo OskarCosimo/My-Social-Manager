@@ -89,6 +89,12 @@ class AiStudioController {
             }
         }
 
+        $allowedDistributionModes = ['total_campaign', 'per_item'];
+        $linksDistributionMode = $post['links_distribution_mode'] ?? ($fallback['links_distribution_mode'] ?? 'total_campaign');
+        if (!in_array($linksDistributionMode, $allowedDistributionModes, true)) {
+            $linksDistributionMode = 'total_campaign';
+        }
+
         $selectionMode = $post['selection_mode'] ?? ($fallback['selection_mode'] ?? 'sequential');
         if (!in_array($selectionMode, ['random', 'sequential'], true)) {
             $selectionMode = 'sequential';
@@ -115,20 +121,36 @@ class AiStudioController {
             : ($fallback['target_mailing_lists'] ?? []);
 
         return [
-            'total_posts'          => max(1, (int)($post['total_posts'] ?? ($fallback['total_posts'] ?? 1))),
-            'posts_per_day'        => max(1, (int)($post['posts_per_day'] ?? ($fallback['posts_per_day'] ?? 1))),
-            'start_time'           => $post['start_time'] ?? ($fallback['start_time'] ?? '09:00'),
-            'end_time'             => $post['end_time'] ?? ($fallback['end_time'] ?? '18:00'),
-            'unique_posts'         => $uniquePosts,
-            'target_mailing_lists' => $targetMailingLists,
-            'source_mode'          => $sourceMode,
-            'links_items'          => $linksItems,
-            'selection_mode'       => $selectionMode,
-            'ai_detail_level'      => $detailLevel,
-            'ai_max_tokens'        => $maxTokens,
-            'ai_max_chars'         => $maxChars,
-            'include_source_link'  => $includeSourceLink
+            'total_posts'             => max(1, (int)($post['total_posts'] ?? ($fallback['total_posts'] ?? 1))),
+            'posts_per_day'           => max(1, (int)($post['posts_per_day'] ?? ($fallback['posts_per_day'] ?? 1))),
+            'start_time'              => $post['start_time'] ?? ($fallback['start_time'] ?? '09:00'),
+            'end_time'                => $post['end_time'] ?? ($fallback['end_time'] ?? '18:00'),
+            'unique_posts'            => $uniquePosts,
+            'target_mailing_lists'    => $targetMailingLists,
+            'source_mode'             => $sourceMode,
+            'links_items'             => $linksItems,
+            'links_distribution_mode' => $linksDistributionMode,
+            'selection_mode'          => $selectionMode,
+            'ai_detail_level'         => $detailLevel,
+            'ai_max_tokens'           => $maxTokens,
+            'ai_max_chars'            => $maxChars,
+            'include_source_link'     => $includeSourceLink
         ];
+    }
+
+    /**
+     * Compute effective total AI post slots for a campaign based on distribution mode
+     */
+    private function computeEffectiveTotalPosts(array $scheduleSettings): int {
+        $baseTotal = max(1, (int)($scheduleSettings['total_posts'] ?? 1));
+        if (($scheduleSettings['source_mode'] ?? 'prompt_only') === 'links_list'
+            && ($scheduleSettings['links_distribution_mode'] ?? 'total_campaign') === 'per_item') {
+            $itemCount = count($scheduleSettings['links_items'] ?? []);
+            if ($itemCount > 0) {
+                return $baseTotal * $itemCount;
+            }
+        }
+        return $baseTotal;
     }
 
     /**
@@ -173,7 +195,8 @@ class AiStudioController {
             exit;
         }
         
-        if ($scheduleSettings['total_posts'] > $aiLimits['ai_max_campaign_posts']) {
+        $effectiveTotalPosts = $this->computeEffectiveTotalPosts($scheduleSettings);
+        if ($effectiveTotalPosts > $aiLimits['ai_max_campaign_posts']) {
             $_SESSION['error'] = __('plan_campaign_limit_exceeded') ?? 'Your plan does not allow this many posts in a single campaign.';
             header('Location: /ai-studio');
             exit;
@@ -236,8 +259,9 @@ class AiStudioController {
 
         $aiLimits = UsageManager::getAiLimits($userId);
 
-        // Server-side strict limit checks
-        if ($scheduleSettings['total_posts'] > $aiLimits['ai_max_campaign_posts']) {
+        // Server-side strict limit checks against effective total posts
+        $effectiveTotalPosts = $this->computeEffectiveTotalPosts($scheduleSettings);
+        if ($effectiveTotalPosts > $aiLimits['ai_max_campaign_posts']) {
             $_SESSION['error'] = __('plan_campaign_limit_exceeded') ?? 'Total posts exceed your plan allowance.';
             header('Location: /ai-studio');
             exit;
