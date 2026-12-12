@@ -141,26 +141,40 @@ class DevtoPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract and normalize hashtags for Dev.to API (max 4 tags, lowercase alphanumeric only)
+     * Merge explicit hidden post tags with text hashtags and normalize for Dev.to API (max 4 tags, lowercase alphanumeric only)
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+    private function extractHashtags(string $text, array $explicitTags = []): array {
+        $normalizeTag = static function (string $rawTag): string {
+            $normalized = trim(ltrim(trim($rawTag), '#'));
+            if (function_exists('iconv')) {
+                $translit = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $normalized);
+                if ($translit !== false) {
+                    $normalized = $translit;
+                }
+            }
+            // Dev.to only allows lowercase alphanumeric characters (a-z0-9) in tags
+            $normalized = preg_replace('/[^a-z0-9]/', '', strtolower($normalized));
+            return substr((string)$normalized, 0, 30);
+        };
 
         $tags = [];
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            $normalized = $normalizeTag((string)$rawTag);
+            if ($normalized !== '' && !in_array($normalized, $tags, true)) {
+                $tags[] = $normalized;
+                if (count($tags) >= 4) {
+                    return $tags;
+                }
+            }
+        }
+
+        // 2. Strip URLs and extract inline hashtags from text
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $rawTag) {
-                $normalized = $rawTag;
-                if (function_exists('iconv')) {
-                    $translit = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $normalized);
-                    if ($translit !== false) {
-                        $normalized = $translit;
-                    }
-                }
-                // Dev.to only allows lowercase alphanumeric characters (a-z0-9) in tags
-                $normalized = preg_replace('/[^a-z0-9]/', '', strtolower($normalized));
-                $normalized = substr($normalized, 0, 30);
-
+                $normalized = $normalizeTag((string)$rawTag);
                 if ($normalized !== '' && !in_array($normalized, $tags, true)) {
                     $tags[] = $normalized;
                     if (count($tags) >= 4) {
@@ -174,10 +188,16 @@ class DevtoPlugin implements SocialPluginInterface {
     }
 
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
-        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
+        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null, []);
     }
 
-    public function publishPostWithLink(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPostWithLink(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $decoded = json_decode($accessToken, true);
         if (!is_array($decoded)) {
             return ['success' => false, 'error' => 'Invalid Dev.to credentials.'];
@@ -192,7 +212,10 @@ class DevtoPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
-        $tags = $this->extractHashtags($cleanText);
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tags = $this->extractHashtags($cleanText, $explicitTags);
 
         $lines = explode("\n", $cleanText);
         $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 100) : 'Article ' . date('Y-m-d H:i');
