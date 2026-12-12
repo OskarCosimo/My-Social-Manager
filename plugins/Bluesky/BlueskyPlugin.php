@@ -251,18 +251,22 @@ class BlueskyPlugin implements SocialPluginInterface {
         return $response['blob'] ?? null;
     }
 
+    /**
+     * Parse URL link facets and hashtag facets using UTF-8 byte offsets for AT Protocol
+     */
     private function parseFacets(string $text): array {
         $facets = [];
-        $pattern = '/https?:\/\/[^\s]+/';
+        $urlRanges = [];
 
-        if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE)) {
-            foreach ($matches[0] as $match) {
+        // 1. Parse HTTP/HTTPS link facets
+        $urlPattern = '/https?:\/\/[^\s<>"\'\)]+/u';
+        if (preg_match_all($urlPattern, $text, $urlMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($urlMatches[0] as $match) {
                 $url = $match[0];
-                $utf8Offset = $match[1];
-
-                $byteStart = strlen(substr($text, 0, $utf8Offset));
+                $byteStart = (int)$match[1];
                 $byteEnd = $byteStart + strlen($url);
 
+                $urlRanges[] = [$byteStart, $byteEnd];
                 $facets[] = [
                     'index' => [
                         'byteStart' => $byteStart,
@@ -277,6 +281,51 @@ class BlueskyPlugin implements SocialPluginInterface {
                 ];
             }
         }
+
+        // 2. Parse hashtag facets, skipping any overlap with detected URLs
+        $tagPattern = '/(?:^|\s)(#([\p{L}\p{N}_]+))/u';
+        if (preg_match_all($tagPattern, $text, $tagMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($tagMatches[1] as $index => $fullTagMatch) {
+                $fullTag = $fullTagMatch[0];
+                $tagByteStart = (int)$fullTagMatch[1];
+                $tagByteEnd = $tagByteStart + strlen($fullTag);
+                $tagValue = $tagMatches[2][$index][0] ?? '';
+
+                if ($tagValue === '' || mb_strlen($tagValue, 'UTF-8') > 64) {
+                    continue;
+                }
+
+                // Skip hashtags that fall inside a URL (e.g. URL fragments)
+                $overlapsUrl = false;
+                foreach ($urlRanges as $range) {
+                    if ($tagByteStart < $range[1] && $tagByteEnd > $range[0]) {
+                        $overlapsUrl = true;
+                        break;
+                    }
+                }
+                if ($overlapsUrl) {
+                    continue;
+                }
+
+                $facets[] = [
+                    'index' => [
+                        'byteStart' => $tagByteStart,
+                        'byteEnd'   => $tagByteEnd
+                    ],
+                    'features' => [
+                        [
+                            '$type' => 'app.bsky.richtext.facet#tag',
+                            'tag'   => $tagValue
+                        ]
+                    ]
+                ];
+            }
+        }
+
+        // Sort facets by byteStart ascending as recommended by AT Protocol
+        usort($facets, static function (array $a, array $b): int {
+            return $a['index']['byteStart'] <=> $b['index']['byteStart'];
+        });
 
         return $facets;
     }
