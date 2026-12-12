@@ -140,6 +140,39 @@ class DevtoPlugin implements SocialPluginInterface {
         ];
     }
 
+    /**
+     * Extract and normalize hashtags for Dev.to API (max 4 tags, lowercase alphanumeric only)
+     */
+    private function extractHashtags(string $text): array {
+        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
+
+        $tags = [];
+        if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
+            foreach ($matches[1] as $rawTag) {
+                $normalized = $rawTag;
+                if (function_exists('iconv')) {
+                    $translit = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $normalized);
+                    if ($translit !== false) {
+                        $normalized = $translit;
+                    }
+                }
+                // Dev.to only allows lowercase alphanumeric characters (a-z0-9) in tags
+                $normalized = preg_replace('/[^a-z0-9]/', '', strtolower($normalized));
+                $normalized = substr($normalized, 0, 30);
+
+                if ($normalized !== '' && !in_array($normalized, $tags, true)) {
+                    $tags[] = $normalized;
+                    if (count($tags) >= 4) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $tags;
+    }
+
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
         return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
     }
@@ -159,6 +192,8 @@ class DevtoPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
+        $tags = $this->extractHashtags($cleanText);
+
         $lines = explode("\n", $cleanText);
         $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 100) : 'Article ' . date('Y-m-d H:i');
 
@@ -173,6 +208,10 @@ class DevtoPlugin implements SocialPluginInterface {
             'published'     => true,
             'body_markdown' => $markdownBody
         ];
+
+        if (!empty($tags)) {
+            $articleData['tags'] = $tags;
+        }
 
         if (!empty($mediaUrls[0])) {
             $articleData['main_image'] = $mediaUrls[0];
