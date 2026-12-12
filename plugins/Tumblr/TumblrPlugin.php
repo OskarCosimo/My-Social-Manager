@@ -389,13 +389,24 @@ class TumblrPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract clean hashtags from post text for Tumblr NPF tags array
+     * Merge explicit hidden post tags with hashtags extracted from post text for Tumblr NPF tags array
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
-
+    private function extractHashtags(string $text, array $explicitTags = []): array {
         $tags = [];
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            $cleanTag = trim(ltrim(trim((string)$rawTag), '#'));
+            if ($cleanTag !== '' && mb_strlen($cleanTag, 'UTF-8') <= 139) {
+                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                if (!isset($tags[$lowerKey])) {
+                    $tags[$lowerKey] = $cleanTag;
+                }
+            }
+        }
+
+        // 2. Strip URLs first to prevent matching URL fragments (#anchor) as tags
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $tag) {
                 $cleanTag = trim($tag);
@@ -492,7 +503,13 @@ class TumblrPlugin implements SocialPluginInterface {
         return $meta;
     }
 
-    public function publishPost(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPost(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $tokenInfo = $this->getValidAccessToken($accessToken);
         $realToken = $tokenInfo['token'];
         $blogIdentifier = $tokenInfo['blog_name'];
@@ -532,8 +549,11 @@ class TumblrPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<\/p>/i', "\n\n", $formattedContent);
         $plainText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
-        // Extract hashtags from post text before appending sourceLink
-        $tags = $this->extractHashtags($plainText);
+        // Merge explicit hidden tags and hashtags from post text before appending sourceLink
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tags = $this->extractHashtags($plainText, $explicitTags);
 
         // Identify primary link for the preview card
         $primaryLink = !empty($sourceLink) ? trim($sourceLink) : null;
@@ -660,7 +680,7 @@ class TumblrPlugin implements SocialPluginInterface {
             'content' => $contentBlocks
         ];
 
-        // Attach extracted hashtags to Tumblr NPF payload
+        // Attach merged tags to Tumblr NPF payload
         if (!empty($tags)) {
             $postPayload['tags'] = $tags;
         }
