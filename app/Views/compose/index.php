@@ -215,6 +215,15 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
                                 
                                 <div id="attachments-list" class="d-flex flex-wrap gap-2"></div>
                                 <div id="hidden-media-inputs"></div>
+
+                                <!-- Media Title Section (Shown and required only when at least one media file is attached) -->
+                                <div id="media-title-wrapper" class="mt-3 pt-3 border-top d-none">
+                                    <label for="post-title-input" class="form-label fw-bold text-body-emphasis mb-2 d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-card-heading"></i> <?= __('post_media_title_label') ?> <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text" name="title" id="post-title-input" class="form-control" maxlength="255" placeholder="<?= htmlspecialchars(__('post_media_title_placeholder'), ENT_QUOTES, 'UTF-8') ?>">
+                                    <small class="text-body-secondary d-block mt-1"><?= __('post_media_title_help') ?></small>
+                                </div>
                             </div>
 
                         </div>
@@ -511,11 +520,29 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function syncMediaTitleVisibility() {
+        const hiddenContainer = document.getElementById('hidden-media-inputs');
+        const titleWrapper = document.getElementById('media-title-wrapper');
+        const titleInput = document.getElementById('post-title-input');
+        if (!hiddenContainer || !titleWrapper || !titleInput) return;
+
+        const hasMedia = hiddenContainer.querySelectorAll('input[name="media_urls[]"]').length > 0;
+        if (hasMedia) {
+            titleWrapper.classList.remove('d-none');
+            titleInput.required = true;
+        } else {
+            titleWrapper.classList.add('d-none');
+            titleInput.required = false;
+            titleInput.value = '';
+        }
+    }
+
     const pendingFile = localStorage.getItem('pending_file_url');
     if (pendingFile) {
         addAttachmentToUI(pendingFile);
         localStorage.removeItem('pending_file_url');
     }
+    syncMediaTitleVisibility();
 
     const appBaseUrl = "<?= rtrim(Config::APP_URL, '/') ?>";
     const currentUserId = <?= $workspaceUserId ?>;
@@ -567,6 +594,7 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
         
         list.appendChild(badge);
+        syncMediaTitleVisibility();
     }
 
     window.removeAttachment = function(id) {
@@ -574,6 +602,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const inputEl = document.getElementById('input-' + id);
         if (badgeEl) badgeEl.remove();
         if (inputEl) inputEl.remove();
+        syncMediaTitleVisibility();
     };
 
     window.addEventListener('message', function(event) {
