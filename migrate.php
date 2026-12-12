@@ -362,6 +362,14 @@ try {
         ");
     }
 
+    // v.1.0.9
+    // Migration: Add optional hidden tags column on posts for platforms supporting dedicated tag fields
+    if (migration_table_exists($pdo, 'posts')) {
+        if (!migration_column_exists($pdo, 'posts', 'tags')) {
+            $pdo->exec("ALTER TABLE `posts` ADD COLUMN `tags` TEXT COLLATE utf8mb4_bin DEFAULT NULL AFTER `source_link`");
+        }
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
