@@ -1,5 +1,4 @@
-<?php
-// app/Views/ai_studio/index.php
+<?php // app/Views/ai_studio/index.php
 if (!isset($_SESSION['user_id'])) exit;
 
 require_once __DIR__ . '/../../Models/SystemSetting.php';
@@ -192,16 +191,28 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
 
                             <!-- Options for Links / Topics List -->
                             <div id="external_source_options" class="row g-3 mb-4 d-none">
-                                <div class="col-md-6">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-body small text-uppercase">
+                                        <?= __('ai_links_distribution_mode') ?? 'Posts Allocation Mode' ?>
+                                    </label>
+                                    <select name="links_distribution_mode" id="links_distribution_mode" class="form-select shadow-sm">
+                                        <option value="total_campaign"><?= __('ai_dist_total_campaign') ?? 'Total Campaign Posts (rotate across links)' ?></option>
+                                        <option value="per_item"><?= __('ai_dist_per_item') ?? 'Per Link / Topic (multiply by items)' ?></option>
+                                    </select>
+                                    <div class="form-text text-body-secondary small">
+                                        <?= __('ai_links_distribution_hint') ?? 'Choose if "Total Posts" covers the whole list or applies to each link.' ?>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
                                     <label class="form-label fw-bold text-body small text-uppercase">
                                         <?= __('ai_item_selection_mode') ?? 'Item Selection Order' ?>
                                     </label>
                                     <select name="selection_mode" id="selection_mode" class="form-select shadow-sm">
                                         <option value="sequential"><?= __('ai_selection_sequential') ?? 'Sequential (Top to bottom)' ?></option>
-                                        <option value="random"><?= __('ai_selection_random') ?? 'Random (Avoid duplicates within campaign)' ?></option>
+                                        <option value="random"><?= __('ai_selection_random') ?? 'Random (Balanced rotation across items)' ?></option>
                                     </select>
                                 </div>
-                                <div class="col-md-6 d-flex align-items-end">
+                                <div class="col-md-4 d-flex align-items-center">
                                     <div class="form-check form-switch p-2 border rounded bg-body-tertiary w-100 ps-5">
                                         <input class="form-check-input" type="checkbox" name="include_source_link" id="include_source_link" value="1" checked>
                                         <label class="form-check-label fw-bold text-body cursor-pointer" for="include_source_link">
@@ -372,10 +383,10 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                         <div class="card-body p-4">
                             
                             <div class="mb-4">
-                                <label class="form-label fw-bold text-body">
+                                <label class="form-label fw-bold text-body" id="total_posts_label">
                                     <?= __('total_posts_generate') ?? 'Total Posts to Generate' ?>
                                 </label>
-                                <input type="number" name="total_posts" class="form-control form-control-lg shadow-sm" value="1" min="1" max="<?= (int)$aiLimits['ai_max_campaign_posts'] ?>" required>
+                                <input type="number" name="total_posts" id="total_posts_input" class="form-control form-control-lg shadow-sm" value="1" min="1" max="<?= (int)$aiLimits['ai_max_campaign_posts'] ?>" required>
                                 <div class="form-text text-primary fw-semibold small mt-1">
                                     <?= __('plan_allows_max_campaign_posts', ['max' => (int)$aiLimits['ai_max_campaign_posts']]) ?>
                                 </div>
@@ -385,7 +396,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                 <label class="form-label fw-bold text-body">
                                     <?= __('max_posts_per_day') ?? 'Max Posts Per Day' ?>
                                 </label>
-                                <input type="number" name="posts_per_day" class="form-control form-control-lg shadow-sm" value="1" min="1" max="<?= (int)$aiLimits['ai_max_daily_posts'] ?>" required>
+                                <input type="number" name="posts_per_day" id="posts_per_day_input" class="form-control form-control-lg shadow-sm" value="1" min="1" max="<?= (int)$aiLimits['ai_max_daily_posts'] ?>" required>
                                 <div class="form-text text-primary fw-semibold small mt-1">
                                     <?= __('plan_allows_max_daily_posts', ['max' => (int)$aiLimits['ai_max_daily_posts']]) ?>
                                 </div>
@@ -406,8 +417,32 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                 </div>
                             </div>
 
+                            <!-- Live Schedule Summary Preview -->
+                            <div class="p-3 rounded border bg-body-tertiary mb-4 small" id="schedule-preview-box">
+                                <div class="fw-bold text-body mb-2 d-flex align-items-center gap-1">
+                                    <i class="bi bi-calculator text-primary"></i>
+                                    <span><?= __('ai_schedule_summary_title') ?? 'Schedule Summary' ?></span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-body-secondary"><?= __('ai_summary_ai_posts') ?? 'AI posts (credits):' ?></span>
+                                    <strong id="preview-effective-posts" class="text-body">1</strong>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span class="text-body-secondary"><?= __('ai_summary_duration') ?? 'Estimated span:' ?></span>
+                                    <strong id="preview-duration-days" class="text-body">1 day(s)</strong>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-body-secondary"><?= __('ai_summary_queue_rows') ?? 'Queue entries (x targets):' ?></span>
+                                    <strong id="preview-queue-rows" class="text-body">0</strong>
+                                </div>
+                                <div id="preview-limit-warning" class="text-danger fw-semibold mt-2 d-none">
+                                    <i class="bi bi-exclamation-triangle-fill"></i>
+                                    <?= __('plan_campaign_limit_exceeded') ?? 'Effective total posts exceed your plan limit.' ?>
+                                </div>
+                            </div>
+
                             <div class="d-grid border-top pt-4">
-                                <button type="submit" class="btn btn-success btn-lg fw-bold shadow d-inline-flex align-items-center justify-content-center gap-2" <?= ((empty($accounts) && empty($mailingLists)) || $aiCreditsBalance <= 0) ? 'disabled' : '' ?>>
+                                <button type="submit" id="launch-campaign-btn" class="btn btn-success btn-lg fw-bold shadow d-inline-flex align-items-center justify-content-center gap-2" <?= ((empty($accounts) && empty($mailingLists)) || $aiCreditsBalance <= 0) ? 'disabled' : '' ?>>
                                     <span>🚀</span> <?= __('start_ai_campaign_btn') ?? 'Start AI Campaign' ?>
                                 </button>
                                 <?php if ($aiCreditsBalance <= 0): ?>
@@ -474,6 +509,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                         if ($camp['status'] === 'completed') $statusClass = 'bg-info text-dark';
                                         $isUnique = !empty($campSettings['unique_posts']);
                                         $sourceMode = ($campSettings['source_mode'] ?? 'prompt_only') === 'links_list' ? 'links_list' : 'prompt_only';
+                                        $linksDistMode = ($campSettings['links_distribution_mode'] ?? 'total_campaign') === 'per_item' ? 'per_item' : 'total_campaign';
                                         $detailLevel = $campSettings['ai_detail_level'] ?? 'medium';
                                         $maxTokens = (int)($campSettings['ai_max_tokens'] ?? 350);
                                         $maxChars = (int)($campSettings['ai_max_chars'] ?? 0);
@@ -500,14 +536,24 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                             }
                                         }
 
+                                        $configuredTotal = max(1, (int)($campSettings['total_posts'] ?? 1));
+                                        $effectiveTotal = ($sourceMode === 'links_list' && $linksDistMode === 'per_item' && count($normalizedItems) > 0)
+                                            ? $configuredTotal * count($normalizedItems)
+                                            : $configuredTotal;
+
+                                        $publishedSlots = (int)($camp['published_slots_count'] ?? $camp['published_posts_count'] ?? 0);
+                                        $scheduledSlots = (int)($camp['scheduled_slots_count'] ?? $camp['scheduled_posts_count'] ?? 0);
+                                        $scheduledRows  = (int)($camp['scheduled_posts_count'] ?? 0);
+
                                         $editConfigPayload = [
-                                            'source_mode'         => $sourceMode,
-                                            'links_items'         => $normalizedItems,
-                                            'selection_mode'      => $campSettings['selection_mode'] ?? 'sequential',
-                                            'include_source_link' => isset($campSettings['include_source_link']) ? (int)$campSettings['include_source_link'] : 1,
-                                            'ai_detail_level'     => $detailLevel,
-                                            'ai_max_tokens'       => $maxTokens,
-                                            'ai_max_chars'        => $maxChars
+                                            'source_mode'             => $sourceMode,
+                                            'links_items'             => $normalizedItems,
+                                            'links_distribution_mode' => $linksDistMode,
+                                            'selection_mode'          => $campSettings['selection_mode'] ?? 'sequential',
+                                            'include_source_link'     => isset($campSettings['include_source_link']) ? (int)$campSettings['include_source_link'] : 1,
+                                            'ai_detail_level'         => $detailLevel,
+                                            'ai_max_tokens'           => $maxTokens,
+                                            'ai_max_chars'            => $maxChars
                                         ];
                                     ?>
                                     <tr>
@@ -519,7 +565,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                             <div class="d-flex flex-wrap gap-1 mt-1">
                                                 <?php if ($sourceMode === 'links_list'): ?>
                                                     <span class="badge bg-info text-dark" style="font-size: 0.7em;">
-                                                        <i class="bi bi-list-ul"></i> Links/Topics (<?= count($normalizedItems) ?>)
+                                                        <i class="bi bi-list-ul"></i> Links/Topics (<?= count($normalizedItems) ?> • <?= $linksDistMode === 'per_item' ? 'Per Item' : 'Total' ?>)
                                                     </span>
                                                 <?php endif; ?>
                                                 <span class="badge bg-body-secondary text-body border" style="font-size: 0.7em;">
@@ -545,25 +591,29 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                             </div>
                                         </td>
                                         <td class="small">
-                                            <div><strong><?= (int)($campSettings['total_posts'] ?? 1) ?></strong> <?= __('total_posts_short') ?? 'posts' ?></div>
+                                            <div>
+                                                <strong><?= $effectiveTotal ?></strong> <?= __('total_posts_short') ?? 'posts' ?>
+                                                <?php if ($sourceMode === 'links_list' && $linksDistMode === 'per_item' && count($normalizedItems) > 0): ?>
+                                                    <span class="text-body-secondary">(<?= $configuredTotal ?>×<?= count($normalizedItems) ?>)</span>
+                                                <?php endif; ?>
+                                            </div>
                                             <div class="text-body-secondary"><?= (int)($campSettings['posts_per_day'] ?? 1) ?>/<?= __('day') ?? 'day' ?> (<?= htmlspecialchars($campSettings['start_time'] ?? '09:00') ?> - <?= htmlspecialchars($campSettings['end_time'] ?? '18:00') ?>)</div>
                                         </td>
                                         <td>
                                             <div class="small fw-semibold mb-1 d-flex align-items-center gap-2">
-                                                <span class="text-success"><i class="bi bi-check2"></i> <?= (int)($camp['published_posts_count'] ?? 0) ?> <?= __('published') ?? 'published' ?></span>
+                                                <span class="text-success"><i class="bi bi-check2"></i> <?= $publishedSlots ?> <?= __('published') ?? 'published' ?></span>
                                                 <span>•</span>
                                                 <button type="button" 
                                                         class="btn btn-sm btn-link p-0 text-primary text-decoration-none fw-bold view-campaign-posts-btn" 
                                                         data-id="<?= (int)$camp['id'] ?>"
                                                         title="<?= __('view_scheduled_posts_tooltip') ?? 'Click to view or delete scheduled posts' ?>">
-                                                    <i class="bi bi-calendar2-week"></i> <?= (int)($camp['scheduled_posts_count'] ?? 0) ?> <?= __('scheduled') ?? 'scheduled' ?>
+                                                    <i class="bi bi-calendar2-week"></i> <?= $scheduledSlots ?> <?= __('scheduled') ?? 'scheduled' ?> (<?= $scheduledRows ?>)
                                                 </button>
                                             </div>
                                             <div class="progress" style="height: 5px;">
                                                 <?php 
-                                                    $tot = max(1, (int)($campSettings['total_posts'] ?? 1));
-                                                    $done = (int)($camp['published_posts_count'] ?? 0);
-                                                    $pct = min(100, round(($done / $tot) * 100));
+                                                    $tot = max(1, $effectiveTotal);
+                                                    $pct = min(100, round(($publishedSlots / $tot) * 100));
                                                 ?>
                                                 <div class="progress-bar bg-success" style="width: <?= $pct ?>%;"></div>
                                             </div>
@@ -590,7 +640,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                                         data-id="<?= (int)$camp['id'] ?>"
                                                         data-prompt="<?= htmlspecialchars($camp['prompt'], ENT_QUOTES, 'UTF-8') ?>"
                                                         data-status="<?= htmlspecialchars($camp['status']) ?>"
-                                                        data-total="<?= (int)($campSettings['total_posts'] ?? 1) ?>"
+                                                        data-total="<?= $configuredTotal ?>"
                                                         data-daily="<?= (int)($campSettings['posts_per_day'] ?? 1) ?>"
                                                         data-start="<?= htmlspecialchars($campSettings['start_time'] ?? '09:00') ?>"
                                                         data-end="<?= htmlspecialchars($campSettings['end_time'] ?? '18:00') ?>"
@@ -771,14 +821,21 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                     </div>
 
                     <div id="edit_external_source_options" class="row g-3 mb-3 d-none">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold"><?= __('ai_links_distribution_mode') ?? 'Posts Allocation Mode' ?></label>
+                            <select name="links_distribution_mode" id="edit_links_distribution_mode" class="form-select">
+                                <option value="total_campaign"><?= __('ai_dist_total_campaign') ?? 'Total Campaign Posts' ?></option>
+                                <option value="per_item"><?= __('ai_dist_per_item') ?? 'Per Link / Topic (x items)' ?></option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-bold"><?= __('ai_item_selection_mode') ?? 'Item Selection Order' ?></label>
                             <select name="selection_mode" id="edit_selection_mode" class="form-select">
                                 <option value="sequential"><?= __('ai_selection_sequential') ?? 'Sequential (Top to bottom)' ?></option>
-                                <option value="random"><?= __('ai_selection_random') ?? 'Random (Avoid duplicates)' ?></option>
+                                <option value="random"><?= __('ai_selection_random') ?? 'Random (Balanced rotation)' ?></option>
                             </select>
                         </div>
-                        <div class="col-md-6 d-flex align-items-end">
+                        <div class="col-md-4 d-flex align-items-end">
                             <div class="form-check form-switch p-2 border rounded bg-body-tertiary w-100 ps-5">
                                 <input class="form-check-input" type="checkbox" name="include_source_link" id="edit_include_source_link" value="1">
                                 <label class="form-check-label fw-bold cursor-pointer" for="edit_include_source_link">
@@ -845,7 +902,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
 
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold"><?= __('total_posts') ?? 'Total Posts' ?></label>
+                            <label class="form-label fw-bold" id="edit_total_posts_label"><?= __('total_posts') ?? 'Total Posts' ?></label>
                             <input type="number" name="total_posts" id="edit_total_posts" class="form-control" min="1" max="<?= (int)$aiLimits['ai_max_campaign_posts'] ?>" required>
                             <div class="form-text text-primary fw-semibold small mt-1">
                                 <?= __('plan_allows_max_campaign_posts', ['max' => (int)$aiLimits['ai_max_campaign_posts']]) ?>
@@ -894,6 +951,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
 document.addEventListener('DOMContentLoaded', function() {
 
     const detailTokenDefaults = { light: 150, medium: 350, detailed: 750 };
+    const maxCampaignPostsLimit = <?= (int)$aiLimits['ai_max_campaign_posts'] ?>;
 
     function escapeAttr(str) {
         return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -930,6 +988,76 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     /**
+     * Count selected target accounts (including off-page DataTables rows) and mailing lists
+     */
+    function getSelectedTargetsCount() {
+        let accountsCount = 0;
+        try {
+            if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#ai-accounts-table')) {
+                accountsCount = $('#ai-accounts-table').DataTable().$('input[name="accounts[]"]:checked').length;
+            } else {
+                accountsCount = document.querySelectorAll('input[name="accounts[]"]:checked').length;
+            }
+        } catch (err) {
+            accountsCount = document.querySelectorAll('input[name="accounts[]"]:checked').length;
+        }
+        const mailingListsCount = document.querySelectorAll('input[name="target_mailing_lists[]"]:checked').length;
+        return accountsCount + mailingListsCount;
+    }
+
+    /**
+     * Update live schedule summary preview in Step 3
+     */
+    function updateSchedulePreview() {
+        const sourceModeEl = document.getElementById('source_mode');
+        const distModeEl   = document.getElementById('links_distribution_mode');
+        const totalInput   = document.getElementById('total_posts_input');
+        const dailyInput   = document.getElementById('posts_per_day_input');
+        const totalLabel   = document.getElementById('total_posts_label');
+
+        const previewPostsEl   = document.getElementById('preview-effective-posts');
+        const previewDaysEl    = document.getElementById('preview-duration-days');
+        const previewRowsEl    = document.getElementById('preview-queue-rows');
+        const previewWarningEl = document.getElementById('preview-limit-warning');
+
+        if (!totalInput || !dailyInput || !previewPostsEl) return;
+
+        const baseTotal = Math.max(1, parseInt(totalInput.value || '1', 10));
+        const perDay    = Math.max(1, parseInt(dailyInput.value || '1', 10));
+        const isLinksList = sourceModeEl && sourceModeEl.value === 'links_list';
+        const isPerItem   = isLinksList && distModeEl && distModeEl.value === 'per_item';
+
+        if (totalLabel) {
+            totalLabel.textContent = isPerItem
+                ? '<?= addslashes(__('posts_per_link_generate') ?? 'Posts Per Link / Topic') ?>'
+                : '<?= addslashes(__('total_posts_generate') ?? 'Total Posts to Generate') ?>';
+        }
+
+        let nonEmptyItems = 0;
+        if (isLinksList) {
+            document.querySelectorAll('#topic-rows-container .item-target-input').forEach(inp => {
+                if (inp.value.trim() !== '') nonEmptyItems++;
+            });
+            if (nonEmptyItems === 0) nonEmptyItems = 1;
+        }
+
+        const effectivePosts = isPerItem ? (baseTotal * nonEmptyItems) : baseTotal;
+        const estimatedDays  = Math.ceil(effectivePosts / perDay);
+        const targetsCount   = getSelectedTargetsCount();
+        const queueRows      = effectivePosts * targetsCount;
+
+        previewPostsEl.textContent = isPerItem
+            ? `${effectivePosts} (${baseTotal} × ${nonEmptyItems})`
+            : `${effectivePosts}`;
+        previewDaysEl.textContent = `${estimatedDays} <?= addslashes(__('days') ?? 'day(s)') ?>`;
+        previewRowsEl.textContent = `${queueRows} (${effectivePosts} × ${targetsCount})`;
+
+        if (previewWarningEl) {
+            previewWarningEl.classList.toggle('d-none', effectivePosts <= maxCampaignPostsLimit);
+        }
+    }
+
+    /**
      * Toggle visibility of Links/Topics builder (Create or Edit form)
      */
     function syncSourceModeUI(modeSelect, linksBox, extOpts, containerEl) {
@@ -948,9 +1076,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 inp.required = isLinksList;
             });
         }
+        updateSchedulePreview();
     }
 
     const sourceModeEl = document.getElementById('source_mode');
+    const linksDistModeEl = document.getElementById('links_distribution_mode');
     const linksBoxEl = document.getElementById('links_list_box');
     const extOptsEl = document.getElementById('external_source_options');
     const topicRowsContainer = document.getElementById('topic-rows-container');
@@ -963,14 +1093,19 @@ document.addEventListener('DOMContentLoaded', function() {
         syncSourceModeUI(sourceModeEl, linksBoxEl, extOptsEl, topicRowsContainer);
     }
 
+    if (linksDistModeEl) {
+        linksDistModeEl.addEventListener('change', updateSchedulePreview);
+    }
+
     if (addTopicRowBtn && topicRowsContainer) {
         addTopicRowBtn.addEventListener('click', function() {
             const isReq = (sourceModeEl && sourceModeEl.value === 'links_list');
             topicRowsContainer.appendChild(createTopicRowElement('', '', isReq));
+            updateSchedulePreview();
         });
     }
 
-    // Event delegation for removing rows in both Create and Edit containers
+    // Event delegation for removing rows and updating schedule preview on item edits
     document.addEventListener('click', function(e) {
         const removeBtn = e.target.closest('.remove-topic-row-btn');
         if (removeBtn) {
@@ -981,6 +1116,19 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (row) {
                 row.querySelectorAll('input').forEach(i => i.value = '');
             }
+            updateSchedulePreview();
+        }
+    });
+
+    document.addEventListener('input', function(e) {
+        if (e.target.matches('#total_posts_input, #posts_per_day_input, #topic-rows-container .item-target-input')) {
+            updateSchedulePreview();
+        }
+    });
+
+    document.addEventListener('change', function(e) {
+        if (e.target.matches('input[name="accounts[]"], input[name="target_mailing_lists[]"]')) {
+            updateSchedulePreview();
         }
     });
 
@@ -993,15 +1141,30 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const editSourceModeEl = document.getElementById('edit_source_mode');
+    const editLinksDistModeEl = document.getElementById('edit_links_distribution_mode');
     const editLinksBoxEl = document.getElementById('edit_links_list_box');
     const editExtOptsEl = document.getElementById('edit_external_source_options');
     const editTopicRowsContainer = document.getElementById('edit-topic-rows-container');
     const editAddTopicRowBtn = document.getElementById('edit-add-topic-row-btn');
+    const editTotalPostsLabel = document.getElementById('edit_total_posts_label');
+
+    function syncEditTotalLabel() {
+        if (!editTotalPostsLabel || !editSourceModeEl || !editLinksDistModeEl) return;
+        const isPerItem = editSourceModeEl.value === 'links_list' && editLinksDistModeEl.value === 'per_item';
+        editTotalPostsLabel.textContent = isPerItem
+            ? '<?= addslashes(__('posts_per_link_generate') ?? 'Posts Per Link / Topic') ?>'
+            : '<?= addslashes(__('total_posts') ?? 'Total Posts') ?>';
+    }
 
     if (editSourceModeEl) {
         editSourceModeEl.addEventListener('change', function() {
             syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editExtOptsEl, editTopicRowsContainer);
+            syncEditTotalLabel();
         });
+    }
+
+    if (editLinksDistModeEl) {
+        editLinksDistModeEl.addEventListener('change', syncEditTotalLabel);
     }
 
     if (editAddTopicRowBtn && editTopicRowsContainer) {
@@ -1067,6 +1230,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (editSourceModeEl) {
                 editSourceModeEl.value = mode;
             }
+            if (editLinksDistModeEl) {
+                editLinksDistModeEl.value = config.links_distribution_mode === 'per_item' ? 'per_item' : 'total_campaign';
+            }
             if (editTopicRowsContainer) {
                 editTopicRowsContainer.innerHTML = '';
                 const items = Array.isArray(config.links_items) ? config.links_items : [];
@@ -1097,6 +1263,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editExtOptsEl, editTopicRowsContainer);
+            syncEditTotalLabel();
 
             // Set mailing lists checkboxes in edit modal
             const selectedMls = JSON.parse(this.dataset.mailinglists || '[]');
@@ -1329,6 +1496,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const checkedBoxes = document.querySelectorAll('input[name="accounts[]"]:checked');
         const checkedIds = Array.from(checkedBoxes).map(cb => cb.value);
         localStorage.setItem(storageKey, JSON.stringify(checkedIds));
+        updateSchedulePreview();
     }
 
     document.querySelectorAll('input[name="accounts[]"]').forEach(checkbox => {
@@ -1385,6 +1553,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } catch(e) {}
 
             localStorage.removeItem(storageKey);
+            updateSchedulePreview();
         });
     }
 
@@ -1416,6 +1585,9 @@ document.addEventListener('DOMContentLoaded', function() {
         
         localStorage.removeItem(storageKey);
     });
+
+    // Initial schedule summary calculation (delayed slightly so DataTables initializes first)
+    setTimeout(updateSchedulePreview, 150);
 
 });
 </script>
