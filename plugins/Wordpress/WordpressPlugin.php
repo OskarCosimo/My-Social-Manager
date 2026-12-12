@@ -309,9 +309,14 @@ class WordpressPlugin implements SocialPluginInterface {
         $tagNames = $this->extractHashtags($cleanText, $explicitTags);
         $tagIds = $this->resolveTagIds($siteUrl, $authHeader, $tagNames);
 
-        // Generate clean post title (first 80 chars of text)
-        $lines = explode("\n", $cleanText);
-        $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Social Update ' . date('Y-m-d H:i');
+        // Use explicit post_title when supplied, otherwise fall back to the first 80 chars of text
+        $explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
+        if ($explicitTitle !== '') {
+            $title = mb_substr($explicitTitle, 0, 200);
+        } else {
+            $lines = explode("\n", $cleanText);
+            $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Social Update ' . date('Y-m-d H:i');
+        }
 
         $bodyContent = nl2br(htmlspecialchars($cleanText, ENT_QUOTES, 'UTF-8'));
         if (!empty($sourceLink)) {
