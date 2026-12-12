@@ -142,13 +142,27 @@ class MediumPlugin implements SocialPluginInterface {
     }
 
     /**
-     * Extract hashtags for Medium API v1 (up to 5 tags, max 25 characters each)
+     * Merge explicit hidden post tags with text hashtags for Medium API v1 (up to 5 tags, max 25 chars each)
      */
-    private function extractHashtags(string $text): array {
-        // Strip URLs first to prevent matching URL fragments (#anchor) as tags
-        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
-
+    private function extractHashtags(string $text, array $explicitTags = []): array {
         $tags = [];
+
+        // 1. Add explicit tags passed from compose/worker first
+        foreach ($explicitTags as $rawTag) {
+            $cleanTag = trim(ltrim(trim((string)$rawTag), '#'));
+            if ($cleanTag !== '' && mb_strlen($cleanTag, 'UTF-8') <= 25) {
+                $lowerKey = mb_strtolower($cleanTag, 'UTF-8');
+                if (!isset($tags[$lowerKey])) {
+                    $tags[$lowerKey] = $cleanTag;
+                    if (count($tags) >= 5) {
+                        return array_values($tags);
+                    }
+                }
+            }
+        }
+
+        // 2. Strip URLs and extract inline hashtags from text
+        $textWithoutUrls = preg_replace('/https?:\/\/[^\s<>"\'\)]+/u', ' ', $text);
         if (preg_match_all('/(?:^|\s)#([\p{L}\p{N}_\-]+)/u', $textWithoutUrls, $matches)) {
             foreach ($matches[1] as $rawTag) {
                 $cleanTag = trim($rawTag);
@@ -169,10 +183,16 @@ class MediumPlugin implements SocialPluginInterface {
     }
 
     public function publishPost(string $content, array $mediaUrls, string $accessToken): array {
-        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null);
+        return $this->publishPostWithLink($content, $mediaUrls, $accessToken, null, []);
     }
 
-    public function publishPostWithLink(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPostWithLink(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         $decoded = json_decode($accessToken, true);
         if (!is_array($decoded)) {
             return ['success' => false, 'error' => 'Invalid Medium credentials.'];
@@ -189,7 +209,10 @@ class MediumPlugin implements SocialPluginInterface {
         $formattedContent = preg_replace('/<br\s*\/?>/i', "\n", $content);
         $cleanText = trim(strip_tags(html_entity_decode($formattedContent, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
-        $tags = $this->extractHashtags($cleanText);
+        $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
+            ? $platformSettings['post_tags']
+            : [];
+        $tags = $this->extractHashtags($cleanText, $explicitTags);
 
         $lines = explode("\n", $cleanText);
         $title = !empty($lines[0]) ? mb_substr($lines[0], 0, 80) : 'Update ' . date('Y-m-d H:i');
