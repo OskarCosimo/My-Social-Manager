@@ -308,7 +308,15 @@ class YoutubePlugin implements SocialPluginInterface {
         // Prepare video metadata
         $rawPlainText = trim(strip_tags(html_entity_decode($content, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $cleanLines = array_values(array_filter(array_map('trim', explode("\n", $rawPlainText))));
-        $title = !empty($cleanLines[0]) ? mb_strimwidth($cleanLines[0], 0, 95, '...') : 'New Video';
+
+        $explicitTitle = isset($platformSettings['post_title'])
+            ? trim(str_replace(['<', '>'], '', strip_tags((string)$platformSettings['post_title'])))
+            : '';
+        if ($explicitTitle !== '') {
+            $title = mb_strimwidth($explicitTitle, 0, 100, '...');
+        } else {
+            $title = !empty($cleanLines[0]) ? mb_strimwidth($cleanLines[0], 0, 95, '...') : 'New Video';
+        }
 
         $explicitTags = isset($platformSettings['post_tags']) && is_array($platformSettings['post_tags'])
             ? $platformSettings['post_tags']
