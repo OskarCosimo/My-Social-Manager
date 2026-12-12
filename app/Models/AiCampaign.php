@@ -70,7 +70,7 @@ class AiCampaign {
     }
 
     /**
-     * Get all campaigns for a specific user with post counts
+     * Get all campaigns for a specific user with both row-level and distinct-slot post counts
      */
     public static function getByUserId($userId) {
         $db = Database::getInstance();
@@ -78,6 +78,8 @@ class AiCampaign {
             SELECT c.*,
                 (SELECT COUNT(*) FROM posts p WHERE p.campaign_id = c.id AND p.status = 'scheduled') AS scheduled_posts_count,
                 (SELECT COUNT(*) FROM posts p WHERE p.campaign_id = c.id AND p.status = 'published') AS published_posts_count,
+                (SELECT COUNT(DISTINCT p.scheduled_for) FROM posts p WHERE p.campaign_id = c.id AND p.status = 'scheduled') AS scheduled_slots_count,
+                (SELECT COUNT(DISTINCT p.scheduled_for) FROM posts p WHERE p.campaign_id = c.id AND p.status = 'published') AS published_slots_count,
                 (SELECT COUNT(*) FROM posts p WHERE p.campaign_id = c.id) AS total_posts_count
             FROM ai_campaigns c 
             WHERE c.user_id = :user_id 
