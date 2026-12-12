@@ -922,5 +922,8 @@
     "active": "活动",
     "post_tags_optional": "标记( 可选)",
     "post_tags_placeholder": "例如:技术,新闻,php(或#技术,#新闻)",
-    "post_tags_help": "带有逗号的单独标记(有或没有#). 这些标记保留在帖子文本中,并被发送到支持专用标记字段的平台. 对于只读取内含标签的网络,请在帖文中直接写入#hashtags."
+    "post_tags_help": "带有逗号的单独标记(有或没有#). 这些标记保留在帖子文本中,并被发送到支持专用标记字段的平台. 对于只读取内含标签的网络,请在帖文中直接写入#hashtags.",
+    "post_media_title_label": "媒体\/内容标题",
+    "post_media_title_placeholder": "输入此媒体内容的标题...",
+    "post_media_title_help": "附加媒体时需要。 用作支持标题的平台(MYETV,YouTube,WordPress,Medium,Dev.to)的内容标题."
 }

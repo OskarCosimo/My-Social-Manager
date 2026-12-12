@@ -922,5 +922,8 @@
     "active": "Aktiv",
     "post_tags_optional": "Taggar (Optional)",
     "post_tags_placeholder": "exempel: teknik, nyheter, php (eller #technology, #news)",
-    "post_tags_help": "Separata taggar med kommatecken (med eller utan #). Dessa taggar är dolda från posttexten och skickas till plattformar som stöder dedikerade tagfält. För nätverk som bara läser inline hashtags, skriv #hashtags direkt i posttexten."
+    "post_tags_help": "Separata taggar med kommatecken (med eller utan #). Dessa taggar är dolda från posttexten och skickas till plattformar som stöder dedikerade tagfält. För nätverk som bara läser inline hashtags, skriv #hashtags direkt i posttexten.",
+    "post_media_title_label": "Media \/ Content Title",
+    "post_media_title_placeholder": "Ange en titel för detta medieinnehåll...",
+    "post_media_title_help": "Krävs när man bifogar media. Används som innehållstiteln på plattformar som stöder titlar (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

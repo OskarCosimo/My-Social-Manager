@@ -922,5 +922,8 @@
     "active": "Activité",
     "post_tags_optional": "Étiquettes (facultatives)",
     "post_tags_placeholder": "exemple: technologie, nouvelles, php (ou #technologie, #news)",
-    "post_tags_help": "Séparer les balises avec les virgules (avec ou sans #). Ces balises restent cachées du texte de la publication et sont envoyées aux plateformes qui prennent en charge les champs de balise dédiés. Pour les réseaux qui ne lisent que les hashtags en ligne, écrivez #hashtags directement dans le texte de poste."
+    "post_tags_help": "Séparer les balises avec les virgules (avec ou sans #). Ces balises restent cachées du texte de la publication et sont envoyées aux plateformes qui prennent en charge les champs de balise dédiés. Pour les réseaux qui ne lisent que les hashtags en ligne, écrivez #hashtags directement dans le texte de poste.",
+    "post_media_title_label": "Titre des médias \/ du contenu",
+    "post_media_title_placeholder": "Saisissez un titre pour ce contenu multimédia...",
+    "post_media_title_help": "Requis lors de la fixation des supports. Utilisé comme titre de contenu sur les plateformes qui supportent les titres (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

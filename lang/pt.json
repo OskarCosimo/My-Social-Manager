@@ -922,5 +922,8 @@
     "active": "Activo",
     "post_tags_optional": "Etiquetas (Opcional)",
     "post_tags_placeholder": "exemplo: technology, news, php (ou #technology, #news)",
-    "post_tags_help": "Separe tags com vírgulas (com ou sem #). Essas tags permanecem ocultas do texto de post e são enviadas para plataformas que suportam campos de tag dedicados. Para redes que só lêem hashtags em linha, escreva #hashtags diretamente no texto do post."
+    "post_tags_help": "Separe tags com vírgulas (com ou sem #). Essas tags permanecem ocultas do texto de post e são enviadas para plataformas que suportam campos de tag dedicados. Para redes que só lêem hashtags em linha, escreva #hashtags diretamente no texto do post.",
+    "post_media_title_label": "Título da mídia \/ conteúdo",
+    "post_media_title_placeholder": "Indique um título para este conteúdo multimédia...",
+    "post_media_title_help": "Necessário ao anexar mídia. Usado como título de conteúdo em plataformas que suportam títulos (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

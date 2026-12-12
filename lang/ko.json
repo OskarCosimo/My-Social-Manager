@@ -922,5 +922,8 @@
     "active": "지원하다",
     "post_tags_optional": "태그 (선택 사항)",
     "post_tags_placeholder": "예 : 기술, 뉴스, php (또는 # 기술, # 뉴스)",
-    "post_tags_help": "Commas를 가진 분리되는 꼬리표 (# 없이). 이 태그는 게시물 텍스트에서 숨겨져 있으며 전용 태그 필드를 지원하는 플랫폼에 전송됩니다. inline hashtags만 읽는 네트워크를 위해, 포스트 텍스트에서 #hashtags를 직접 쓰기."
+    "post_tags_help": "Commas를 가진 분리되는 꼬리표 (# 없이). 이 태그는 게시물 텍스트에서 숨겨져 있으며 전용 태그 필드를 지원하는 플랫폼에 전송됩니다. inline hashtags만 읽는 네트워크를 위해, 포스트 텍스트에서 #hashtags를 직접 쓰기.",
+    "post_media_title_label": "미디어 \/ 내용 제목",
+    "post_media_title_placeholder": "이 미디어 콘텐츠에 대한 제목을 입력 ...",
+    "post_media_title_help": "미디어를 첨부할 때 필수. 타이틀 (MYETV, YouTube, WordPress, Medium, Dev.to)을 지원하는 플랫폼의 콘텐츠 제목으로 사용됩니다."
 }

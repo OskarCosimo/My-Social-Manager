@@ -922,5 +922,8 @@
     "active": "Aktív",
     "post_tags_optional": "Címkék (nem kötelező)",
     "post_tags_placeholder": "példa: technológia, hírek, php (vagy # technológia, # hírek)",
-    "post_tags_help": "Külön címkék vesszővel (# vagy anélkül). Ezek a címkék rejtve maradnak a posztszövegtől, és olyan platformokra kerülnek, amelyek a kijelölt címkemezőket támogatják. Olyan hálózatok esetében, amelyek csak a beline hashtags-t olvassák, a # hashtags-et közvetlenül a post szövegbe kell írni."
+    "post_tags_help": "Külön címkék vesszővel (# vagy anélkül). Ezek a címkék rejtve maradnak a posztszövegtől, és olyan platformokra kerülnek, amelyek a kijelölt címkemezőket támogatják. Olyan hálózatok esetében, amelyek csak a beline hashtags-t olvassák, a # hashtags-et közvetlenül a post szövegbe kell írni.",
+    "post_media_title_label": "Média \/ Tartalom címe",
+    "post_media_title_placeholder": "Adjon meg egy címet ennek a médiatartalomnak...",
+    "post_media_title_help": "Csatoláskor szükséges. A címeket támogató platformokon (MYETV, YouTube, WordPress, Medium, Dev.to) használt tartalomcím."
 }

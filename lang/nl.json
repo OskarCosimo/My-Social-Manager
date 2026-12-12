@@ -922,5 +922,8 @@
     "active": "Actief",
     "post_tags_optional": "Tags (facultatief)",
     "post_tags_placeholder": "voorbeeld: technologie, nieuws, php (of #technology, #news)",
-    "post_tags_help": "Aparte tags met komma's (met of zonder #). Deze tags blijven verborgen voor de posttekst en worden verzonden naar platforms die speciale tagvelden ondersteunen. Voor netwerken die alleen inline hashtags lezen, schrijf #hashtags direct in de posttekst."
+    "post_tags_help": "Aparte tags met komma's (met of zonder #). Deze tags blijven verborgen voor de posttekst en worden verzonden naar platforms die speciale tagvelden ondersteunen. Voor netwerken die alleen inline hashtags lezen, schrijf #hashtags direct in de posttekst.",
+    "post_media_title_label": "Media \/ inhoud titel",
+    "post_media_title_placeholder": "Voer een titel in voor deze media-inhoud...",
+    "post_media_title_help": "Vereist bij het bevestigen van media. Gebruikt als de inhoud titel op platforms die titels ondersteunen (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

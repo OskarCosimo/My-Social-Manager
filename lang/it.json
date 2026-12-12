@@ -922,5 +922,8 @@
     "active": "Attivo",
     "post_tags_optional": "Tags (opzionale)",
     "post_tags_placeholder": "esempio: tecnologia, notizie, php (o #tecnologia, #news)",
-    "post_tags_help": "Tag separate con virgole (con o senza #). Questi tag rimangono nascosti dal testo post e vengono inviati a piattaforme che supportano i campi tag dedicati. Per le reti che leggono solo hashtag in linea, scrivere #hashtags direttamente nel testo post."
+    "post_tags_help": "Tag separate con virgole (con o senza #). Questi tag rimangono nascosti dal testo post e vengono inviati a piattaforme che supportano i campi tag dedicati. Per le reti che leggono solo hashtag in linea, scrivere #hashtags direttamente nel testo post.",
+    "post_media_title_label": "Media \/ Contenuto Titolo",
+    "post_media_title_placeholder": "Inserisci un titolo per questo contenuto multimediale...",
+    "post_media_title_help": "Richiesto quando si attaccano i supporti. Utilizzato come titolo di contenuto su piattaforme che supportano i titoli (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

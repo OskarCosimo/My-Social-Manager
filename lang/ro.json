@@ -922,5 +922,8 @@
     "active": "Activ",
     "post_tags_optional": "Etichete (opțional)",
     "post_tags_placeholder": "exemplu: tehnologie, știri, php (sau #tehnologie, #news)",
-    "post_tags_help": "Etichete separate cu virgulă (cu sau fără #). Aceste etichete rămân ascunse de textul postat și sunt trimise pe platforme care susțin câmpurile de etichete dedicate. Pentru rețelele care citesc doar hashtag-uri inline, scrieți #hashtags direct în textul poștal."
+    "post_tags_help": "Etichete separate cu virgulă (cu sau fără #). Aceste etichete rămân ascunse de textul postat și sunt trimise pe platforme care susțin câmpurile de etichete dedicate. Pentru rețelele care citesc doar hashtag-uri inline, scrieți #hashtags direct în textul poștal.",
+    "post_media_title_label": "Media \/ Titlu conținut",
+    "post_media_title_placeholder": "Introduceți un titlu pentru acest conținut media...",
+    "post_media_title_help": "Necesar atunci când se atașează media. Folosit ca titlu de conținut pe platforme care suportă titluri (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

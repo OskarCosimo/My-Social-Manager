@@ -922,5 +922,8 @@
     "active": "Aktywne",
     "post_tags_optional": "Znaczniki (opcjonalne)",
     "post_tags_placeholder": "przykład: technologia, news, php (or # technology, # news)",
-    "post_tags_help": "Oddzielne znaczniki z przecinkami (z # lub bez #). Te znaczniki pozostają ukryte przed tekstem pocztowym i są wysyłane na platformy, które wspierają dedykowane pola znaczników. Dla sieci, które czytają tylko hashtagi inline, napisz # hashtags bezpośrednio w tekście postowym."
+    "post_tags_help": "Oddzielne znaczniki z przecinkami (z # lub bez #). Te znaczniki pozostają ukryte przed tekstem pocztowym i są wysyłane na platformy, które wspierają dedykowane pola znaczników. Dla sieci, które czytają tylko hashtagi inline, napisz # hashtags bezpośrednio w tekście postowym.",
+    "post_media_title_label": "Nazwa nośnika \/ treści",
+    "post_media_title_placeholder": "Wpisz tytuł dla tej treści medialnej...",
+    "post_media_title_help": "Wymagane przy przyłączaniu mediów. Używany jako tytuł treści na platformach wspierających tytuły (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

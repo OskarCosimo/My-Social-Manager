@@ -922,5 +922,8 @@
     "active": "Aktivní",
     "post_tags_optional": "Značky (nepovinné)",
     "post_tags_placeholder": "příklad: technologie, novinky, php (nebo # technologie, # novinky)",
-    "post_tags_help": "Samostatné značky s čárkou (s nebo bez #). Tyto značky zůstávají skryté z post textu a jsou zaslány na platformy, které podporují vyhrazená pole značky. Pro sítě, které čtou pouze inline hashtagy, napište # hashtagy přímo do post textu."
+    "post_tags_help": "Samostatné značky s čárkou (s nebo bez #). Tyto značky zůstávají skryté z post textu a jsou zaslány na platformy, které podporují vyhrazená pole značky. Pro sítě, které čtou pouze inline hashtagy, napište # hashtagy přímo do post textu.",
+    "post_media_title_label": "Média \/ Název obsahu",
+    "post_media_title_placeholder": "Zadejte název pro tento mediální obsah...",
+    "post_media_title_help": "Vyžaduje se při připojení médií. Používá se jako název obsahu na platformách, které podporují tituly (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }

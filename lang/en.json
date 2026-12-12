@@ -922,5 +922,8 @@
   "active": "Active",
   "post_tags_optional": "Tags (Optional)",
   "post_tags_placeholder": "example: technology, news, php (or #technology, #news)",
-  "post_tags_help": "Separate tags with commas (with or without #). These tags stay hidden from the post text and are sent to platforms that support dedicated tag fields. For networks that only read inline hashtags, write #hashtags directly in the post text."
+  "post_tags_help": "Separate tags with commas (with or without #). These tags stay hidden from the post text and are sent to platforms that support dedicated tag fields. For networks that only read inline hashtags, write #hashtags directly in the post text.",
+  "post_media_title_label": "Media / Content Title",
+  "post_media_title_placeholder": "Enter a title for this media content...",
+  "post_media_title_help": "Required when attaching media. Used as the content title on platforms that support titles (MYETV, YouTube, WordPress, Medium, Dev.to)."
 }
