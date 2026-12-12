@@ -165,7 +165,13 @@ class PinterestPlugin implements SocialPluginInterface {
         ];
     }
 
-    public function publishPost(string $content, array $mediaUrls, string $accessToken, ?string $sourceLink = null): array {
+    public function publishPost(
+        string $content,
+        array $mediaUrls,
+        string $accessToken,
+        ?string $sourceLink = null,
+        array $platformSettings = []
+    ): array {
         if (empty($mediaUrls)) {
             return ['success' => false, 'error' => 'Pinterest requires at least one image URL.'];
         }
@@ -179,6 +185,7 @@ class PinterestPlugin implements SocialPluginInterface {
         }
 
         $plainDescription = trim(html_entity_decode(strip_tags($content)));
+        $explicitTitle = isset($platformSettings['post_title']) ? trim(strip_tags((string)$platformSettings['post_title'])) : '';
 
         $data = [
             'board_id' => $boardId,
@@ -188,6 +195,11 @@ class PinterestPlugin implements SocialPluginInterface {
             ],
             'description' => $plainDescription
         ];
+
+        // Attach Pin title (Pinterest API v5 allows up to 100 characters)
+        if ($explicitTitle !== '') {
+            $data['title'] = mb_substr($explicitTitle, 0, 100);
+        }
 
         // Attach outbound link to the Pinterest Pin if provided
         if (!empty($sourceLink)) {
