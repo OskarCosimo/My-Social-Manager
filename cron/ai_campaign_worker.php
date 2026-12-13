@@ -1,7 +1,8 @@
-<?php // cron/ai_campaign_worker.php
+<?php
+// cron/ai_campaign_worker.php
 /**
  * AI Campaign Worker - Runs via CLI/Cronjob or Internal CronRunner
- * Processes active campaigns (prompt-only, custom link/topic lists, or channel sources with duration & social filters),
+ * Processes active campaigns (prompt-only or custom link/topic lists with per-item instructions),
  * calls AiContentService, and schedules posts safely with concurrency locking.
  */
 
@@ -23,7 +24,6 @@ require_once BASE_PATH . 'app/Models/AiCampaign.php';
 require_once BASE_PATH . 'app/Models/UsageManager.php';
 require_once BASE_PATH . 'app/Models/SystemSetting.php';
 require_once BASE_PATH . 'app/Services/AiContentService.php';
-require_once BASE_PATH . 'app/Services/ChannelSourceService.php';
 
 // Acquire an exclusive non-blocking file lock to prevent overlapping cron runs
 $lockFilePath = sys_get_temp_dir() . '/msm_ai_campaign_worker.lock';
@@ -72,8 +72,8 @@ try {
     ");
 
     $insertStmt = $db->prepare("
-        INSERT INTO posts (user_id, campaign_id, social_account_id, content, media_url, media_urls, status, scheduled_for, source_link) 
-        VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)
+        INSERT INTO posts (user_id, campaign_id, social_account_id, content, media_url, status, scheduled_for, source_link) 
+        VALUES (?, ?, ?, ?, NULL, 'scheduled', ?, ?)
     ");
 
     foreach ($activeCampaigns as $campaign) {
@@ -151,9 +151,8 @@ try {
             $endTimeFormatted   = date('H:i:s', $endTsTest);
         }
 
-        // Prepare source pool based on mode (links_list or channel_source)
+        // Prepare source pool if using custom links/topics list
         $sourcePool = [];
-
         if ($sourceMode === 'links_list') {
             foreach ($linksItems as $entry) {
                 if (is_array($entry)) {
@@ -173,44 +172,20 @@ try {
                         'title'       => '',
                         'link'        => $target,
                         'description' => '',
-                        'instruction' => $instruction,
-                        'media_urls'  => []
+                        'instruction' => $instruction
                     ];
                 } else {
                     $sourcePool[] = [
                         'title'       => $target,
                         'link'        => '',
                         'description' => '',
-                        'instruction' => $instruction,
-                        'media_urls'  => []
+                        'instruction' => $instruction
                     ];
                 }
             }
 
             if (empty($sourcePool)) {
                 echo " - Links/Topics list is empty for Campaign {$campaignId}. Skipping.\n";
-                continue;
-            }
-        } elseif ($sourceMode === 'channel_source') {
-            $channelItems = ChannelSourceService::fetchFilteredItems($settings, $userId, 50);
-
-            foreach ($channelItems as $cItem) {
-                $itemLink = trim((string)($cItem['link'] ?? ''));
-                if ($itemLink === '') {
-                    continue;
-                }
-
-                $sourcePool[] = [
-                    'title'       => (string)($cItem['title'] ?? ''),
-                    'link'        => $itemLink,
-                    'description' => (string)($cItem['description'] ?? ''),
-                    'instruction' => '',
-                    'media_urls'  => (array)($cItem['media_urls'] ?? [])
-                ];
-            }
-
-            if (empty($sourcePool)) {
-                echo " - Channel source returned 0 items matching criteria for Campaign {$campaignId}. Skipping.\n";
                 continue;
             }
         }
@@ -270,6 +245,7 @@ try {
                         $lastPickedIdx = $idx;
                     }
                 } else {
+                    // For plain-text topics without a URL, distribute baseline count evenly from generatedCount
                     $poolCount = count($sourcePool);
                     $baseCount = intdiv($generatedCount, $poolCount);
                     $remainder = $generatedCount % $poolCount;
@@ -376,8 +352,8 @@ try {
                 break;
             }
 
-            // Select item when using custom links/topics list or channel source
-            $selectedItem = ['title' => '', 'link' => '', 'description' => '', 'instruction' => '', 'media_urls' => []];
+            // Select item when using custom links/topics list
+            $selectedItem = ['title' => '', 'link' => '', 'description' => '', 'instruction' => ''];
             $pickedIdx = null;
 
             if (!empty($sourcePool)) {
@@ -477,13 +453,6 @@ try {
             // Safely bound source_link to 255 chars for DB column compatibility
             $dbSourceLink = $itemLink !== '' ? mb_substr($itemLink, 0, 255) : null;
 
-            // Prepare attached media (from Facebook/Instagram source if available)
-            $itemMediaUrls = !empty($selectedItem['media_urls']) && is_array($selectedItem['media_urls'])
-                ? array_values(array_filter($selectedItem['media_urls']))
-                : [];
-            $mediaUrlPrimary = !empty($itemMediaUrls[0]) ? mb_substr($itemMediaUrls[0], 0, 255) : null;
-            $mediaUrlsJson   = !empty($itemMediaUrls) ? json_encode($itemMediaUrls) : null;
-
             // Insert into database for each selected social account
             if (!empty($campaign['selected_accounts'])) {
                 foreach ($campaign['selected_accounts'] as $accountId) {
@@ -492,8 +461,6 @@ try {
                         $campaignId,
                         (int)$accountId,
                         $finalSocialText,
-                        $mediaUrlPrimary,
-                        $mediaUrlsJson,
                         $scheduledDate,
                         $dbSourceLink
                     ]);
@@ -517,8 +484,6 @@ try {
                         $campaignId,
                         null,
                         $mlContent,
-                        $mediaUrlPrimary,
-                        $mediaUrlsJson,
                         $scheduledDate,
                         'mailing_list:' . (int)$mlId
                     ]);
