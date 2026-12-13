@@ -1,4 +1,5 @@
-<?php // app/Controllers/AiStudioController.php
+<?php
+// app/Controllers/AiStudioController.php
 
 require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/AiCampaign.php';
@@ -7,7 +8,6 @@ require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Models/Group.php';
 require_once __DIR__ . '/../Models/MailingList.php';
 require_once __DIR__ . '/../Services/AiContentService.php';
-require_once __DIR__ . '/../Services/ChannelSourceService.php';
 require_once __DIR__ . '/../Core/Database.php';
 
 class AiStudioController {
@@ -41,12 +41,6 @@ class AiStudioController {
         $groupModel = new \App\Models\Group($db);
         $groups = $groupModel->getUserGroups($userId);
 
-        // Filter compatible source accounts (YouTube, Facebook, Instagram)
-        $compatibleSourcePlugins = ['youtube', 'facebook', 'instagram'];
-        $sourceAccounts = array_values(array_filter($accounts, function($acc) use ($compatibleSourcePlugins) {
-            return in_array($acc['plugin_id'] ?? '', $compatibleSourcePlugins, true);
-        }));
-
         // All workspace campaigns (with published & scheduled counters)
         $campaigns = AiCampaign::getByUserId($userId);
 
@@ -57,13 +51,13 @@ class AiStudioController {
      * Sanitize and build normalized campaign schedule & AI settings from POST input
      */
     private function extractScheduleSettings(array $post, array $fallback = []): array {
-        $allowedModes = ['prompt_only', 'links_list', 'channel_source'];
+        $allowedModes = ['prompt_only', 'links_list'];
         $sourceMode = $post['source_mode'] ?? ($fallback['source_mode'] ?? 'prompt_only');
         if (!in_array($sourceMode, $allowedModes, true)) {
             $sourceMode = 'prompt_only';
         }
 
-        // Build structured items array for links_list mode
+        // Build structured items array: [['target' => '...', 'instruction' => '...'], ...]
         $linksItems = [];
         if (isset($post['item_targets']) && is_array($post['item_targets'])) {
             $targets = $post['item_targets'];
@@ -126,54 +120,6 @@ class AiStudioController {
             ? array_map('intval', (array)$post['target_mailing_lists'])
             : ($fallback['target_mailing_lists'] ?? []);
 
-        // Channel / Social Source settings
-        $channelSourceType = (string)($post['channel_source_type'] ?? ($fallback['channel_source_type'] ?? 'youtube_url'));
-        if (!in_array($channelSourceType, ['youtube_url', 'connected_account'], true)) {
-            $channelSourceType = 'youtube_url';
-        }
-
-        $sourceAccountId = isset($post['source_account_id']) ? (int)$post['source_account_id'] : (int)($fallback['source_account_id'] ?? 0);
-        $youtubeUrl = trim((string)($post['youtube_url'] ?? ($fallback['youtube_url'] ?? '')));
-
-        // YouTube Filters
-        $ytContentType = (string)($post['youtube_content_type'] ?? ($fallback['youtube_content_type'] ?? 'all'));
-        if (!in_array($ytContentType, ['all', 'videos', 'shorts'], true)) {
-            $ytContentType = 'all';
-        }
-
-        $ytDurationPreset = (string)($post['yt_duration_preset'] ?? ($fallback['yt_duration_preset'] ?? 'any'));
-        $allowedPresets = array_keys(ChannelSourceService::getYoutubeDurationPresets());
-        $allowedPresets[] = 'custom';
-        if (!in_array($ytDurationPreset, $allowedPresets, true)) {
-            $ytDurationPreset = 'any';
-        }
-
-        $ytMinMinutes = max(0, (int)($post['yt_min_minutes'] ?? ($fallback['yt_min_minutes'] ?? 0)));
-        $ytMaxMinutes = max(0, (int)($post['yt_max_minutes'] ?? ($fallback['yt_max_minutes'] ?? 0)));
-        if ($ytMaxMinutes > 0 && $ytMinMinutes > $ytMaxMinutes) {
-            $tmp = $ytMinMinutes;
-            $ytMinMinutes = $ytMaxMinutes;
-            $ytMaxMinutes = $tmp;
-        }
-
-        $filterPlaylistId = !empty($post['filter_playlist_id'])
-            ? ChannelSourceService::resolveYoutubePlaylistId($post['filter_playlist_id'])
-            : ($fallback['filter_playlist_id'] ?? null);
-
-        // Facebook & Instagram Filters
-        $socialMediaFilter = (string)($post['social_media_filter'] ?? ($fallback['social_media_filter'] ?? 'all'));
-        if (!in_array($socialMediaFilter, ['all', 'images_only', 'videos_only', 'media_only', 'text_only'], true)) {
-            $socialMediaFilter = 'all';
-        }
-
-        $filterHashtags = trim((string)($post['filter_hashtags'] ?? ($fallback['filter_hashtags'] ?? '')));
-        $filterKeywords = trim((string)($post['filter_keywords'] ?? ($fallback['filter_keywords'] ?? '')));
-
-        $filterMatchMode = (string)($post['filter_match_mode'] ?? ($fallback['filter_match_mode'] ?? 'any'));
-        if (!in_array($filterMatchMode, ['any', 'all'], true)) {
-            $filterMatchMode = 'any';
-        }
-
         return [
             'total_posts'             => max(1, (int)($post['total_posts'] ?? ($fallback['total_posts'] ?? 1))),
             'posts_per_day'           => max(1, (int)($post['posts_per_day'] ?? ($fallback['posts_per_day'] ?? 1))),
@@ -188,21 +134,7 @@ class AiStudioController {
             'ai_detail_level'         => $detailLevel,
             'ai_max_tokens'           => $maxTokens,
             'ai_max_chars'            => $maxChars,
-            'include_source_link'     => $includeSourceLink,
-
-            // Channel Source settings & filters
-            'channel_source_type'     => $channelSourceType,
-            'source_account_id'       => $sourceAccountId,
-            'youtube_url'             => $youtubeUrl,
-            'youtube_content_type'    => $ytContentType,
-            'yt_duration_preset'      => $ytDurationPreset,
-            'yt_min_minutes'          => $ytMinMinutes,
-            'yt_max_minutes'          => $ytMaxMinutes,
-            'filter_playlist_id'      => $filterPlaylistId,
-            'social_media_filter'     => $socialMediaFilter,
-            'filter_hashtags'         => $filterHashtags,
-            'filter_keywords'         => $filterKeywords,
-            'filter_match_mode'       => $filterMatchMode
+            'include_source_link'     => $includeSourceLink
         ];
     }
 
@@ -219,45 +151,6 @@ class AiStudioController {
             }
         }
         return $baseTotal;
-    }
-
-    /**
-     * Validate and resolve channel source details (returns array [valid => bool, error => string|null, settings => array])
-     */
-    private function validateChannelSourceSettings(array $settings, int $userId): array {
-        if (($settings['source_mode'] ?? '') !== 'channel_source') {
-            return ['valid' => true, 'settings' => $settings];
-        }
-
-        $sourceType = $settings['channel_source_type'] ?? 'youtube_url';
-
-        if ($sourceType === 'youtube_url') {
-            $rawUrl = trim((string)($settings['youtube_url'] ?? ''));
-            if ($rawUrl === '') {
-                return ['valid' => false, 'error' => __('ai_studio_missing_yt_url') ?? 'Please enter a valid YouTube channel URL or handle.'];
-            }
-            $channelId = ChannelSourceService::resolveYoutubeChannelId($rawUrl);
-            if (!$channelId) {
-                return ['valid' => false, 'error' => __('ai_studio_invalid_yt_url') ?? 'Could not resolve a valid YouTube Channel ID from the provided URL.'];
-            }
-            $settings['source_identifier'] = $channelId;
-            $settings['source_plugin_id']  = 'youtube';
-            $settings['source_title']      = 'YouTube: ' . $rawUrl;
-        } else {
-            $sourceAccId = (int)($settings['source_account_id'] ?? 0);
-            if ($sourceAccId <= 0) {
-                return ['valid' => false, 'error' => __('ai_studio_missing_source_account') ?? 'Please select a source social account to monitor.'];
-            }
-            $acc = SocialAccount::getAccountById($sourceAccId, $userId);
-            if (!$acc || !in_array($acc['plugin_id'] ?? '', ['youtube', 'facebook', 'instagram'], true)) {
-                return ['valid' => false, 'error' => __('ai_studio_invalid_source_account') ?? 'Selected source account is not supported (YouTube, Facebook Pages, Instagram Business only).'];
-            }
-            $settings['source_identifier'] = (string)($acc['platform_user_id'] ?? '');
-            $settings['source_plugin_id']  = (string)$acc['plugin_id'];
-            $settings['source_title']      = ucfirst($acc['plugin_id']) . ' - ' . ($acc['platform_name'] ?? 'Account');
-        }
-
-        return ['valid' => true, 'settings' => $settings];
     }
 
     /**
@@ -292,26 +185,6 @@ class AiStudioController {
             $_SESSION['error'] = __('ai_studio_empty_links_list') ?? 'Please add at least one link or topic.';
             header('Location: /ai-studio');
             exit;
-        }
-
-        // Validate channel source settings
-        $channelVal = $this->validateChannelSourceSettings($scheduleSettings, $userId);
-        if (!$channelVal['valid']) {
-            $_SESSION['error'] = $channelVal['error'] ?? 'Invalid channel source.';
-            header('Location: /ai-studio');
-            exit;
-        }
-        $scheduleSettings = $channelVal['settings'];
-
-        // Anti-loop guard: remove source account from target accounts if identical
-        if ($scheduleSettings['source_mode'] === 'channel_source' && !empty($scheduleSettings['source_account_id'])) {
-            $srcId = (int)$scheduleSettings['source_account_id'];
-            $selectedAccounts = array_values(array_filter($selectedAccounts, fn($id) => (int)$id !== $srcId));
-            if (empty($selectedAccounts) && empty($scheduleSettings['target_mailing_lists'])) {
-                $_SESSION['error'] = __('ai_studio_target_matches_source') ?? 'Target accounts cannot be the same as the monitored source account.';
-                header('Location: /ai-studio');
-                exit;
-            }
         }
 
         $aiLimits = UsageManager::getAiLimits($userId);
@@ -383,15 +256,6 @@ class AiStudioController {
             header('Location: /ai-studio');
             exit;
         }
-
-        // Validate channel source settings
-        $channelVal = $this->validateChannelSourceSettings($scheduleSettings, $userId);
-        if (!$channelVal['valid']) {
-            $_SESSION['error'] = $channelVal['error'] ?? 'Invalid channel source.';
-            header('Location: /ai-studio');
-            exit;
-        }
-        $scheduleSettings = $channelVal['settings'];
 
         $aiLimits = UsageManager::getAiLimits($userId);
 
