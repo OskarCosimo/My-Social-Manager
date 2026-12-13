@@ -396,9 +396,9 @@ $postPeriodLabel = ucfirst(htmlspecialchars($limits['post_period'] ?? $limits['p
     </div>
 </div>
 
-<script src="https://cdn.myetv.tv/my-wysiwyg/my_wysiwyg.js?v=11"></script>
-<script src="https://cdn.myetv.tv/my-wysiwyg/my_wysiwyg_i18n.js?v=11"></script>
-<link rel="stylesheet" href="https://cdn.myetv.tv/my-wysiwyg/my_wysiwyg.css?v=11" />
+<script src="/public/assets/My-WYSIWYG/my_wysiwyg.min.js?v=11"></script>
+<script src="/public/assets/My-WYSIWYG/my_wysiwyg_i18n.min.js?v=11"></script>
+<link rel="stylesheet" href="/public/assets/My-WYSIWYG/my_wysiwyg.min.css?v=11" />
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
