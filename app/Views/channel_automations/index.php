@@ -1,5 +1,4 @@
-<?php
-// app/Views/channel_automations/index.php
+<?php // app/Views/channel_automations/index.php
 if (!isset($_SESSION['user_id'])) exit;
 
 if (!function_exists('getProgressPercent')) {
@@ -31,9 +30,9 @@ $supportedSourcePlugins = [
     'tumblr', 
     'wordpress', 
     'twitch', 
-    'medium',
-    'myetv',
-    'threads',
+    'medium', 
+    'myetv', 
+    'threads', 
     'devto'
 ];
 
@@ -183,7 +182,7 @@ require_once __DIR__ . '/../partials/header.php';
 
                             <!-- Interval & Content Filters Box -->
                             <div class="row g-3 mb-4">
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label for="post_interval_hours" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-clock"></i> <?= __('check_interval') ?? 'Check Frequency' ?>
                                     </label>
@@ -197,35 +196,113 @@ require_once __DIR__ . '/../partials/header.php';
                                 </div>
 
                                 <!-- Filter Keywords / Tags -->
-                                <div class="col-md-6" id="keywords_wrapper">
+                                <div class="col-md-5" id="keywords_wrapper">
                                     <label for="filter_keywords" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                        <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words or Tags (Optional)' ?>
+                                        <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words (Optional)' ?>
                                     </label>
-                                    <input type="text" name="filter_keywords" id="filter_keywords" class="form-control shadow-sm" placeholder="e.g. podcast, update, #promo" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
-                                    <small class="text-body-secondary"><?= __('filter_keywords_hint') ?? 'Comma-separated. Broadcasts only posts matching at least one keyword/tag.' ?></small>
+                                    <input type="text" name="filter_keywords" id="filter_keywords" class="form-control shadow-sm" placeholder="e.g. podcast, update, promo" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                    <small class="text-body-secondary"><?= __('filter_keywords_hint') ?? 'Comma-separated words.' ?></small>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label for="filter_match_mode" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
+                                        <?= __('filter_match_mode_label') ?? 'Match Mode' ?>
+                                    </label>
+                                    <select name="filter_match_mode" id="filter_match_mode" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                        <option value="any" selected><?= __('match_any') ?? 'Match ANY' ?></option>
+                                        <option value="all"><?= __('match_all') ?? 'Match ALL' ?></option>
+                                    </select>
                                 </div>
                             </div>
 
-                            <!-- YouTube Specific Filters (Content Type & Playlist) -->
-                            <div class="row g-3 mb-4 d-none" id="youtube_filters_row">
-                                <div class="col-md-6" id="youtube_content_type_wrapper">
-                                    <label for="youtube_content_type" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                        <i class="bi bi-youtube text-danger"></i> <?= __('youtube_content_type_label') ?? 'YouTube Content Type' ?>
-                                    </label>
-                                    <select name="youtube_content_type" id="youtube_content_type" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
-                                        <option value="all" selected><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
-                                        <option value="videos"><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
-                                        <option value="shorts"><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only' ?></option>
-                                    </select>
-                                    <small class="text-body-secondary"><?= __('youtube_content_type_hint') ?? 'Choose whether to automate regular long videos, YouTube Shorts, or both.' ?></small>
+                            <!-- YouTube Specific Filters (Content Type, Duration Presets / Custom & Playlist) -->
+                            <div class="p-3 border rounded bg-body mb-4 d-none" id="youtube_filters_row">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <i class="bi bi-youtube text-danger fs-5"></i>
+                                    <strong class="text-body"><?= __('youtube_filters_title') ?? 'YouTube Content & Duration Filters' ?></strong>
                                 </div>
 
-                                <div class="col-md-6" id="playlist_wrapper">
-                                    <label for="filter_playlist_id" class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                        <i class="bi bi-collection-play"></i> <?= __('youtube_playlist_filter') ?? 'YouTube Playlist (Optional)' ?>
-                                    </label>
-                                    <input type="text" name="filter_playlist_id" id="filter_playlist_id" class="form-control shadow-sm" placeholder="https://www.youtube.com/playlist?list=PL... or PL ID" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
-                                    <small class="text-body-secondary"><?= __('youtube_playlist_hint') ?? 'Only import videos from this specific YouTube playlist.' ?></small>
+                                <div class="row g-3">
+                                    <div class="col-md-6" id="youtube_content_type_wrapper">
+                                        <label for="youtube_content_type" class="form-label fw-bold text-body small text-uppercase">
+                                            <?= __('youtube_content_type_label') ?? 'Video Format' ?>
+                                        </label>
+                                        <select name="youtube_content_type" id="youtube_content_type" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                            <option value="all"><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
+                                            <option value="videos" selected><?= __('youtube_content_videos_only') ?? 'Long Videos Only (Enables duration filters)' ?></option>
+                                            <option value="shorts"><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only (≤60s)' ?></option>
+                                        </select>
+                                        <small class="text-body-secondary"><?= __('youtube_content_type_hint') ?? 'Shorts are always short vertical format; duration filters apply to long videos.' ?></small>
+                                    </div>
+
+                                    <div class="col-md-6" id="playlist_wrapper">
+                                        <label for="filter_playlist_id" class="form-label fw-bold text-body small text-uppercase">
+                                            <?= __('youtube_playlist_filter') ?? 'Playlist (Optional)' ?>
+                                        </label>
+                                        <input type="text" name="filter_playlist_id" id="filter_playlist_id" class="form-control shadow-sm" placeholder="https://www.youtube.com/playlist?list=PL... or PL ID" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                        <small class="text-body-secondary"><?= __('youtube_playlist_hint') ?? 'Only import videos from this playlist.' ?></small>
+                                    </div>
+
+                                    <!-- YouTube Duration Filter Box (Presets or Free Min/Max Minutes) -->
+                                    <div class="col-12" id="yt_duration_box">
+                                        <div class="p-3 border rounded bg-body-tertiary">
+                                            <label class="form-label small fw-bold text-body text-uppercase d-flex align-items-center gap-1 mb-2">
+                                                <i class="bi bi-stopwatch text-primary"></i> <?= __('yt_video_duration_filter') ?? 'Video Duration Filter' ?>
+                                            </label>
+                                            <div class="row g-2 align-items-center">
+                                                <div class="col-md-6">
+                                                    <select name="yt_duration_preset" id="yt_duration_preset" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                                        <option value="any" selected><?= __('yt_dur_any') ?? 'Any duration (no limit)' ?></option>
+                                                        <option value="up_to_3"><?= __('yt_dur_up_to_3') ?? 'Up to 3 minutes' ?></option>
+                                                        <option value="3_to_5"><?= __('yt_dur_3_to_5') ?? 'From 3 to 5 minutes' ?></option>
+                                                        <option value="5_to_30"><?= __('yt_dur_5_to_30') ?? 'From 5 to 30 minutes' ?></option>
+                                                        <option value="30_to_120"><?= __('yt_dur_30_to_120') ?? 'From 30 minutes to 2 hours' ?></option>
+                                                        <option value="over_120"><?= __('yt_dur_over_120') ?? 'Over 2 hours' ?></option>
+                                                        <option value="custom"><?= __('yt_dur_custom') ?? 'Custom minutes range...' ?></option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-6 d-none" id="yt_custom_minutes_wrapper">
+                                                    <div class="input-group shadow-sm">
+                                                        <span class="input-group-text small fw-bold">Min min.</span>
+                                                        <input type="number" name="yt_min_minutes" id="yt_min_minutes" class="form-control" value="0" min="0" max="600" placeholder="0" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                                        <span class="input-group-text small fw-bold">Max min.</span>
+                                                        <input type="number" name="yt_max_minutes" id="yt_max_minutes" class="form-control" value="0" min="0" max="600" placeholder="0 = no cap" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Facebook & Instagram Specific Filters (Media Type & Hashtags) -->
+                            <div class="p-3 border rounded bg-body mb-4 d-none" id="social_filters_row">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <i class="bi bi-funnel text-primary fs-5"></i>
+                                    <strong class="text-body"><?= __('social_filters_title') ?? 'Social Post Filters (Facebook & Instagram)' ?></strong>
+                                </div>
+
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="social_media_filter" class="form-label fw-bold text-body small text-uppercase">
+                                            <?= __('media_type_filter') ?? 'Post Media Type' ?>
+                                        </label>
+                                        <select name="social_media_filter" id="social_media_filter" class="form-select shadow-sm" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                            <option value="all" selected><?= __('media_filter_all') ?? 'All Posts (Media and Text)' ?></option>
+                                            <option value="images_only"><?= __('media_filter_images_only') ?? 'Images Only' ?></option>
+                                            <option value="videos_only"><?= __('media_filter_videos_only') ?? 'Videos Only' ?></option>
+                                            <option value="media_only"><?= __('media_filter_media_only') ?? 'Images or Videos (Exclude text-only)' ?></option>
+                                            <option value="text_only"><?= __('media_filter_text_only') ?? 'Text Only (Exclude media)' ?></option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="filter_hashtags" class="form-label fw-bold text-body small text-uppercase">
+                                            <?= __('filter_hashtags_label') ?? 'Filter by Hashtags' ?>
+                                        </label>
+                                        <input type="text" name="filter_hashtags" id="filter_hashtags" class="form-control shadow-sm" placeholder="#news, #promo, #update" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                        <small class="text-body-secondary"><?= __('comma_separated_hint') ?? 'Comma-separated tags (with or without #)' ?></small>
+                                    </div>
                                 </div>
                             </div>
 
@@ -261,7 +338,7 @@ require_once __DIR__ . '/../partials/header.php';
                                 </div>
                             </div>
 
-                            <!-- AI Captioning & Link Explanation Section -->
+                            <!-- AI Captioning Section -->
                             <div class="p-3 rounded border border-primary-subtle bg-primary-subtle mb-4">
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input ai-toggle-switch" type="checkbox" name="ai_enabled" id="ch_ai_enabled" value="1" data-target="#ch_ai_options" <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
@@ -411,6 +488,7 @@ require_once __DIR__ . '/../partials/header.php';
                                 <?php foreach ($automations as $auto): ?>
                                     <?php 
                                         $isAutoYoutube = ($auto['source_type'] === 'youtube_url' || ($auto['source_plugin_id'] ?? '') === 'youtube');
+                                        $isAutoSocial  = in_array($auto['source_plugin_id'] ?? '', ['facebook', 'instagram'], true);
                                         $ytContentType = $auto['youtube_content_type'] ?? 'all';
                                     ?>
                                     <tr>
@@ -422,7 +500,7 @@ require_once __DIR__ . '/../partials/header.php';
                                                 <?= htmlspecialchars($auto['source_type'] === 'youtube_url' ? (__('youtube_public') ?? 'YouTube Public') : str_replace('_', ' ', $auto['source_plugin_id'] ?? 'Social')) ?>
                                             </span>
                                             
-                                            <!-- YouTube Content Type Badge -->
+                                            <!-- YouTube Content Type & Duration Badge -->
                                             <?php if ($isAutoYoutube): ?>
                                                 <?php if ($ytContentType === 'shorts'): ?>
                                                     <span class="badge bg-danger text-white d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
@@ -430,20 +508,38 @@ require_once __DIR__ . '/../partials/header.php';
                                                     </span>
                                                 <?php elseif ($ytContentType === 'videos'): ?>
                                                     <span class="badge bg-primary text-white d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
-                                                        <i class="bi bi-film"></i> <?= __('youtube_videos_badge') ?? 'Long Videos Only' ?>
+                                                        <i class="bi bi-film"></i> <?= __('youtube_videos_badge') ?? 'Long Videos' ?>
                                                     </span>
+                                                    <?php if (!empty($auto['yt_duration_preset']) && $auto['yt_duration_preset'] !== 'any'): ?>
+                                                        <span class="badge bg-body-secondary text-body border d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
+                                                            <i class="bi bi-stopwatch"></i> <?= htmlspecialchars($auto['yt_duration_preset']) ?>
+                                                        </span>
+                                                    <?php endif; ?>
                                                 <?php else: ?>
                                                     <span class="badge bg-secondary-subtle text-secondary-emphasis border d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
                                                         <i class="bi bi-youtube"></i> <?= __('youtube_all_badge') ?? 'Videos & Shorts' ?>
                                                     </span>
                                                 <?php endif; ?>
+
+                                                <?php if (!empty($auto['filter_playlist_id'])): ?>
+                                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-inline-block mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-collection-play me-1"></i>PL: <?= htmlspecialchars($auto['filter_playlist_id']) ?>
+                                                    </span>
+                                                <?php endif; ?>
                                             <?php endif; ?>
 
-                                            <!-- Optional Playlist Badge -->
-                                            <?php if (!empty($auto['filter_playlist_id'])): ?>
-                                                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle d-inline-block mt-1" style="font-size: 0.7em;">
-                                                    <i class="bi bi-collection-play me-1"></i>PL: <?= htmlspecialchars($auto['filter_playlist_id']) ?>
-                                                </span>
+                                            <!-- Social Media Type & Hashtag Badges -->
+                                            <?php if ($isAutoSocial): ?>
+                                                <?php if (!empty($auto['social_media_filter']) && $auto['social_media_filter'] !== 'all'): ?>
+                                                    <span class="badge bg-info text-dark d-inline-block mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-images me-1"></i><?= htmlspecialchars($auto['social_media_filter']) ?>
+                                                    </span>
+                                                <?php endif; ?>
+                                                <?php if (!empty($auto['filter_hashtags'])): ?>
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-block mt-1" style="font-size: 0.7em;">
+                                                        <i class="bi bi-hash"></i><?= htmlspecialchars(mb_strimwidth($auto['filter_hashtags'], 0, 20, '...')) ?>
+                                                    </span>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         </td>
                                         <td>
@@ -464,7 +560,6 @@ require_once __DIR__ . '/../partials/header.php';
                                                 <?php endif; ?>
                                             </div>
 
-                                            <!-- Keyword Filter Badge -->
                                             <?php if (!empty($auto['filter_keywords'])): ?>
                                                 <div class="mt-1">
                                                     <span class="badge bg-info text-dark" title="<?= htmlspecialchars($auto['filter_keywords']) ?>">
@@ -509,12 +604,10 @@ require_once __DIR__ . '/../partials/header.php';
                                         </td>
                                         <td class="text-end">
                                             <div class="d-flex justify-content-end gap-1">
-                                                <!-- Edit Button opening Modal -->
                                                 <button type="button" class="btn btn-sm btn-outline-primary shadow-sm d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#editAutomationModal_<?= (int)$auto['id'] ?>" title="<?= __('edit') ?? 'Edit' ?>">
                                                     <i class="bi bi-pencil"></i> <?= __('edit') ?? 'Edit' ?>
                                                 </button>
 
-                                                <!-- Delete Button -->
                                                 <form action="/channel-automations/delete" method="POST" onsubmit="return confirm('<?= addslashes(__('confirm_delete_channel_automation') ?? 'Delete this automation rule?') ?>');" class="m-0">
                                                     <input type="hidden" name="automation_id" value="<?= (int)$auto['id'] ?>">
                                                     <button type="submit" class="btn btn-sm btn-outline-danger shadow-sm">
@@ -540,59 +633,110 @@ require_once __DIR__ . '/../partials/header.php';
                                                     </div>
                                                     
                                                     <div class="modal-body">
-                                                        <!-- Monitored Source Information -->
                                                         <div class="bg-body-tertiary p-3 rounded border mb-3">
                                                             <small class="text-body-secondary text-uppercase fw-bold d-block mb-1"><?= __('monitored_source_header') ?? 'Monitored Source' ?></small>
                                                             <strong class="text-body fs-6"><?= htmlspecialchars($auto['source_title']) ?></strong>
                                                             <span class="badge bg-secondary ms-2 text-uppercase"><?= htmlspecialchars($auto['source_type'] === 'youtube_url' ? (__('youtube_public') ?? 'YouTube Public') : str_replace('_', ' ', $auto['source_plugin_id'] ?? 'Social')) ?></span>
                                                         </div>
 
-                                                        <!-- Posting Interval -->
+                                                        <div class="row g-2 mb-3">
+                                                            <div class="col-md-6">
+                                                                <label class="form-label fw-bold text-body small text-uppercase"><?= __('check_interval') ?? 'Frequency' ?></label>
+                                                                <select name="post_interval_hours" class="form-select">
+                                                                    <?php for ($i = 1; $i <= 24; $i++): ?>
+                                                                        <option value="<?= $i ?>" <?= ((int)($auto['post_interval_hours'] ?? 1) === $i) ? 'selected' : '' ?>>
+                                                                            <?= $i === 1 ? (__('every_hour') ?? 'Every hour') : str_replace('{count}', $i, __('every_x_hours') ?? "Every {$i} hours") ?>
+                                                                        </option>
+                                                                    <?php endfor; ?>
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <label class="form-label fw-bold text-body small text-uppercase"><?= __('filter_match_mode_label') ?? 'Match Mode' ?></label>
+                                                                <select name="filter_match_mode" class="form-select">
+                                                                    <option value="any" <?= ($auto['filter_match_mode'] ?? 'any') === 'any' ? 'selected' : '' ?>><?= __('match_any') ?? 'Match ANY' ?></option>
+                                                                    <option value="all" <?= ($auto['filter_match_mode'] ?? 'any') === 'all' ? 'selected' : '' ?>><?= __('match_all') ?? 'Match ALL' ?></option>
+                                                                </select>
+                                                            </div>
+                                                        </div>
+
                                                         <div class="mb-3">
                                                             <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                                                <i class="bi bi-clock"></i> <?= __('check_interval') ?? 'Check Frequency' ?>
+                                                                <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words' ?>
                                                             </label>
-                                                            <select name="post_interval_hours" class="form-select">
-                                                                <?php for ($i = 1; $i <= 24; $i++): ?>
-                                                                    <option value="<?= $i ?>" <?= ((int)($auto['post_interval_hours'] ?? 1) === $i) ? 'selected' : '' ?>>
-                                                                        <?= $i === 1 ? (__('every_hour') ?? 'Every hour') : str_replace('{count}', $i, __('every_x_hours') ?? "Every {$i} hours") ?>
-                                                                    </option>
-                                                                <?php endfor; ?>
-                                                            </select>
+                                                            <input type="text" name="filter_keywords" class="form-control" value="<?= htmlspecialchars($auto['filter_keywords'] ?? '') ?>" placeholder="e.g. podcast, update, promo">
                                                         </div>
-
-                                                        <!-- Content Filters (Keywords, YouTube Content Type & Playlist) -->
-                                                        <div class="row g-2 mb-3">
-                                                            <div class="col-12">
-                                                                <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                                                    <i class="bi bi-funnel"></i> <?= __('filter_keywords_label') ?? 'Filter Words or Tags' ?>
+                                                        
+                                                        <?php if ($isAutoYoutube): ?>
+                                                            <div class="p-3 border rounded bg-body mb-3">
+                                                                <label class="form-label fw-bold text-danger d-inline-flex align-items-center gap-1 mb-2">
+                                                                    <i class="bi bi-youtube"></i> YouTube Filters
                                                                 </label>
-                                                                <input type="text" name="filter_keywords" class="form-control" value="<?= htmlspecialchars($auto['filter_keywords'] ?? '') ?>" placeholder="e.g. podcast, update, #promo">
-                                                                <small class="text-body-secondary"><?= __('filter_keywords_hint') ?? 'Comma-separated. Leave empty to allow all.' ?></small>
+                                                                <div class="row g-2">
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold text-body-secondary"><?= __('youtube_content_type_label') ?? 'Video Format' ?></label>
+                                                                        <select name="youtube_content_type" class="form-select edit-yt-content-type">
+                                                                            <option value="all" <?= $ytContentType === 'all' ? 'selected' : '' ?>><?= __('youtube_content_all') ?? 'All Videos' ?></option>
+                                                                            <option value="videos" <?= $ytContentType === 'videos' ? 'selected' : '' ?>><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
+                                                                            <option value="shorts" <?= $ytContentType === 'shorts' ? 'selected' : '' ?>><?= __('youtube_content_shorts_only') ?? 'Shorts Only' ?></option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold text-body-secondary"><?= __('youtube_playlist_filter') ?? 'Playlist (Optional)' ?></label>
+                                                                        <input type="text" name="filter_playlist_id" class="form-control" value="<?= htmlspecialchars($auto['filter_playlist_id'] ?? '') ?>" placeholder="PL ID">
+                                                                    </div>
+                                                                    <div class="col-12 edit-yt-dur-box <?= $ytContentType === 'videos' ? '' : 'd-none' ?>">
+                                                                        <label class="form-label small fw-bold text-body-secondary"><?= __('yt_video_duration_filter') ?? 'Duration' ?></label>
+                                                                        <div class="row g-2">
+                                                                            <div class="col-md-6">
+                                                                                <select name="yt_duration_preset" class="form-select edit-yt-preset">
+                                                                                    <?php $pVal = $auto['yt_duration_preset'] ?? 'any'; ?>
+                                                                                    <option value="any" <?= $pVal === 'any' ? 'selected' : '' ?>><?= __('yt_dur_any') ?? 'Any duration' ?></option>
+                                                                                    <option value="up_to_3" <?= $pVal === 'up_to_3' ? 'selected' : '' ?>><?= __('yt_dur_up_to_3') ?? 'Up to 3 minutes' ?></option>
+                                                                                    <option value="3_to_5" <?= $pVal === '3_to_5' ? 'selected' : '' ?>><?= __('yt_dur_3_to_5') ?? 'From 3 to 5 minutes' ?></option>
+                                                                                    <option value="5_to_30" <?= $pVal === '5_to_30' ? 'selected' : '' ?>><?= __('yt_dur_5_to_30') ?? 'From 5 to 30 minutes' ?></option>
+                                                                                    <option value="30_to_120" <?= $pVal === '30_to_120' ? 'selected' : '' ?>><?= __('yt_dur_30_to_120') ?? 'From 30 minutes to 2 hours' ?></option>
+                                                                                    <option value="over_120" <?= $pVal === 'over_120' ? 'selected' : '' ?>><?= __('yt_dur_over_120') ?? 'Over 2 hours' ?></option>
+                                                                                    <option value="custom" <?= $pVal === 'custom' ? 'selected' : '' ?>><?= __('yt_dur_custom') ?? 'Custom range...' ?></option>
+                                                                                </select>
+                                                                            </div>
+                                                                            <div class="col-md-6 edit-yt-custom-wrap <?= $pVal === 'custom' ? '' : 'd-none' ?>">
+                                                                                <div class="input-group input-group-sm">
+                                                                                    <span class="input-group-text">Min</span>
+                                                                                    <input type="number" name="yt_min_minutes" class="form-control" value="<?= (int)($auto['yt_min_minutes'] ?? 0) ?>" min="0">
+                                                                                    <span class="input-group-text">Max</span>
+                                                                                    <input type="number" name="yt_max_minutes" class="form-control" value="<?= (int)($auto['yt_max_minutes'] ?? 0) ?>" min="0">
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
                                                             </div>
-                                                            
-                                                            <?php if ($isAutoYoutube): ?>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                                                        <i class="bi bi-youtube text-danger"></i> <?= __('youtube_content_type_label') ?? 'YouTube Content Type' ?>
-                                                                    </label>
-                                                                    <select name="youtube_content_type" class="form-select">
-                                                                        <option value="all" <?= $ytContentType === 'all' ? 'selected' : '' ?>><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
-                                                                        <option value="videos" <?= $ytContentType === 'videos' ? 'selected' : '' ?>><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
-                                                                        <option value="shorts" <?= $ytContentType === 'shorts' ? 'selected' : '' ?>><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only' ?></option>
-                                                                    </select>
-                                                                    <small class="text-body-secondary"><?= __('youtube_content_type_hint') ?? 'Filter between regular videos, Shorts, or both.' ?></small>
-                                                                </div>
+                                                        <?php endif; ?>
 
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
-                                                                        <i class="bi bi-collection-play"></i> <?= __('youtube_playlist_filter') ?? 'YouTube Playlist (Optional)' ?>
-                                                                    </label>
-                                                                    <input type="text" name="filter_playlist_id" class="form-control" value="<?= htmlspecialchars($auto['filter_playlist_id'] ?? '') ?>" placeholder="https://www.youtube.com/playlist?list=PL... or PL ID">
-                                                                    <small class="text-body-secondary"><?= __('youtube_playlist_hint') ?? 'Import only from this specific playlist.' ?></small>
+                                                        <?php if ($isAutoSocial): ?>
+                                                            <div class="p-3 border rounded bg-body mb-3">
+                                                                <label class="form-label fw-bold text-primary d-inline-flex align-items-center gap-1 mb-2">
+                                                                    <i class="bi bi-funnel"></i> Social Filters
+                                                                </label>
+                                                                <div class="row g-2">
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold text-body-secondary"><?= __('media_type_filter') ?? 'Media Type' ?></label>
+                                                                        <select name="social_media_filter" class="form-select">
+                                                                            <?php $mVal = $auto['social_media_filter'] ?? 'all'; ?>
+                                                                            <option value="all" <?= $mVal === 'all' ? 'selected' : '' ?>><?= __('media_filter_all') ?? 'All Posts' ?></option>
+                                                                            <option value="images_only" <?= $mVal === 'images_only' ? 'selected' : '' ?>><?= __('media_filter_images_only') ?? 'Images Only' ?></option>
+                                                                            <option value="videos_only" <?= $mVal === 'videos_only' ? 'selected' : '' ?>><?= __('media_filter_videos_only') ?? 'Videos Only' ?></option>
+                                                                            <option value="media_only" <?= $mVal === 'media_only' ? 'selected' : '' ?>><?= __('media_filter_media_only') ?? 'Images or Videos' ?></option>
+                                                                            <option value="text_only" <?= $mVal === 'text_only' ? 'selected' : '' ?>><?= __('media_filter_text_only') ?? 'Text Only' ?></option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-md-6">
+                                                                        <label class="form-label small fw-bold text-body-secondary"><?= __('filter_hashtags_label') ?? 'Hashtags' ?></label>
+                                                                        <input type="text" name="filter_hashtags" class="form-control" value="<?= htmlspecialchars($auto['filter_hashtags'] ?? '') ?>" placeholder="#news, #promo">
+                                                                    </div>
                                                                 </div>
-                                                            <?php endif; ?>
-                                                        </div>
+                                                            </div>
+                                                        <?php endif; ?>
 
                                                         <!-- Automation Rules -->
                                                         <div class="bg-body-tertiary p-3 rounded border mb-3">
@@ -668,7 +812,7 @@ require_once __DIR__ . '/../partials/header.php';
                                                             </div>
                                                         </div>
 
-                                                        <!-- Target Accounts Selection (Anti-loop excludes source account) -->
+                                                        <!-- Target Accounts Selection -->
                                                         <div class="mb-3">
                                                             <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
                                                                 <i class="bi bi-share"></i> <?= __('target_social_accounts') ?? 'Target Social Accounts' ?>
@@ -742,31 +886,45 @@ document.addEventListener('DOMContentLoaded', function() {
     const youtubeUrlWrapper = document.getElementById('youtube_url_wrapper');
     const sourceAccountId = document.getElementById('source_account_id');
     const youtubeFiltersRow = document.getElementById('youtube_filters_row');
+    const socialFiltersRow = document.getElementById('social_filters_row');
+    const youtubeContentType = document.getElementById('youtube_content_type');
+    const ytDurationBox = document.getElementById('yt_duration_box');
+    const ytDurationPreset = document.getElementById('yt_duration_preset');
+    const ytCustomMinutesWrapper = document.getElementById('yt_custom_minutes_wrapper');
 
     /**
-     * Updates visibility of YouTube-specific filters (content type and playlist) based on current source platform
+     * Updates visibility of platform-specific filters (YouTube duration vs Social media/hashtags)
      */
-    function updateYoutubeFiltersVisibility() {
-        if (!youtubeFiltersRow) return;
-
+    function updatePlatformFiltersVisibility() {
         let isYoutube = false;
+        let isSocial = false;
+
         if (sourceTypeSelect && sourceTypeSelect.value === 'youtube_url') {
             isYoutube = true;
         } else if (sourceAccountId && sourceAccountId.selectedOptions.length > 0) {
-            const plugin = sourceAccountId.selectedOptions[0].getAttribute('data-plugin');
+            const plugin = sourceAccountId.selectedOptions[0].getAttribute('data-plugin') || '';
             if (plugin === 'youtube') {
                 isYoutube = true;
+            } else if (plugin === 'facebook' || plugin === 'instagram') {
+                isSocial = true;
             }
         }
 
-        if (isYoutube) {
-            youtubeFiltersRow.classList.remove('d-none');
-        } else {
-            youtubeFiltersRow.classList.add('d-none');
-            const playlistInput = document.getElementById('filter_playlist_id');
-            if (playlistInput) playlistInput.value = '';
-            const contentTypeSelect = document.getElementById('youtube_content_type');
-            if (contentTypeSelect) contentTypeSelect.value = 'all';
+        if (youtubeFiltersRow) {
+            youtubeFiltersRow.classList.toggle('d-none', !isYoutube);
+        }
+
+        if (socialFiltersRow) {
+            socialFiltersRow.classList.toggle('d-none', !isSocial);
+        }
+
+        if (ytDurationBox && youtubeContentType) {
+            const isLongVideos = (youtubeContentType.value === 'videos');
+            ytDurationBox.classList.toggle('d-none', !isLongVideos);
+        }
+
+        if (ytDurationPreset && ytCustomMinutesWrapper) {
+            ytCustomMinutesWrapper.classList.toggle('d-none', ytDurationPreset.value !== 'custom');
         }
     }
 
@@ -779,16 +937,41 @@ document.addEventListener('DOMContentLoaded', function() {
                 sourceAccountWrapper.classList.remove('d-none');
                 youtubeUrlWrapper.classList.add('d-none');
             }
-            updateYoutubeFiltersVisibility();
+            updatePlatformFiltersVisibility();
         });
     }
 
     if (sourceAccountId) {
-        sourceAccountId.addEventListener('change', updateYoutubeFiltersVisibility);
+        sourceAccountId.addEventListener('change', updatePlatformFiltersVisibility);
     }
 
-    // Run initial check on page load
-    updateYoutubeFiltersVisibility();
+    if (youtubeContentType) {
+        youtubeContentType.addEventListener('change', updatePlatformFiltersVisibility);
+    }
+
+    if (ytDurationPreset) {
+        ytDurationPreset.addEventListener('change', updatePlatformFiltersVisibility);
+    }
+
+    // Modal delegated change listener for YouTube format and duration preset
+    document.addEventListener('change', function(e) {
+        if (e.target.classList.contains('edit-yt-content-type')) {
+            const modal = e.target.closest('.modal-body');
+            const durBox = modal ? modal.querySelector('.edit-yt-dur-box') : null;
+            if (durBox) {
+                durBox.classList.toggle('d-none', e.target.value !== 'videos');
+            }
+        }
+        if (e.target.classList.contains('edit-yt-preset')) {
+            const modal = e.target.closest('.modal-body');
+            const customWrap = modal ? modal.querySelector('.edit-yt-custom-wrap') : null;
+            if (customWrap) {
+                customWrap.classList.toggle('d-none', e.target.value !== 'custom');
+            }
+        }
+    });
+
+    updatePlatformFiltersVisibility();
 
     const groupSelect = document.getElementById('group-select');
     if (groupSelect) {
