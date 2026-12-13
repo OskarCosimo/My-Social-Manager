@@ -512,7 +512,7 @@ require_once __DIR__ . '/../partials/header.php';
                                                     </span>
                                                     <?php if (!empty($auto['yt_duration_preset']) && $auto['yt_duration_preset'] !== 'any'): ?>
                                                         <span class="badge bg-body-secondary text-body border d-inline-flex align-items-center gap-1 mt-1" style="font-size: 0.7em;">
-                                                            <i class="bi bi-stopwatch"></i> <?= htmlspecialchars($auto['yt_duration_preset']) ?>
+                                                            <i class="bi bi-stopwatch"></i> <?= htmlspecialchars($auto['yt_duration_preset']) ?><?= $auto['yt_duration_preset'] === 'custom' ? ' (' . (int)$auto['yt_min_minutes'] . '-' . (int)$auto['yt_max_minutes'] . 'm)' : '' ?>
                                                         </span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
