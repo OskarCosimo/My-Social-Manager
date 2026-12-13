@@ -132,7 +132,6 @@ try {
         if (!empty($unhashedSubscribers)) {
             $updateStmt = $pdo->prepare("UPDATE `mailing_list_subscribers` SET `email` = ?, `email_hash` = ? WHERE `id` = ?");
             foreach ($unhashedSubscribers as $sub) {
-                // If already encrypted, Crypto::decrypt retrieves the plain text; otherwise falls back to raw value
                 $plainEmail = strtolower(trim(Crypto::decrypt($sub['email']) ?? $sub['email']));
                 $encryptedEmail = Crypto::encrypt($plainEmail);
                 $emailHash = Crypto::hashEmail($plainEmail);
@@ -203,7 +202,6 @@ try {
         if (!migration_column_exists($pdo, 'rss_feeds', 'only_new_after')) {
             $pdo->exec("ALTER TABLE `rss_feeds` ADD COLUMN `only_new_after` DATETIME DEFAULT NULL AFTER `only_new_items`");
 
-            // Backfill existing feeds with only_new_items enabled so their current watermark is preserved without re-posting archives
             $pdo->exec("
                 UPDATE `rss_feeds` 
                 SET `only_new_after` = COALESCE(`last_checked`, UTC_TIMESTAMP()) 
@@ -229,7 +227,6 @@ try {
         if (!migration_column_exists($pdo, 'channel_automations', 'only_new_after')) {
             $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `only_new_after` DATETIME DEFAULT NULL AFTER `only_new_items`");
 
-            // Backfill existing automations with only_new_items enabled so their current watermark is preserved without re-posting archives
             $pdo->exec("
                 UPDATE `channel_automations` 
                 SET `only_new_after` = COALESCE(`last_checked`, UTC_TIMESTAMP()) 
@@ -248,7 +245,6 @@ try {
         if (!migration_column_exists($pdo, 'plans', 'ai_credits_period')) {
             $pdo->exec("ALTER TABLE `plans` ADD COLUMN `ai_credits_period` VARCHAR(20) COLLATE utf8mb4_bin NOT NULL DEFAULT 'monthly' AFTER `ai_credits_month`");
         }
-        // Ensure lifetime billing_cycle is supported in plans enum
         $pdo->exec("ALTER TABLE `plans` MODIFY COLUMN `billing_cycle` ENUM('monthly','yearly','lifetime') COLLATE utf8mb4_bin DEFAULT 'monthly'");
     }
 
@@ -310,7 +306,6 @@ try {
         if (!migration_fk_exists($pdo, 'posts', 'fk_posts_created_by')) {
             $pdo->exec("ALTER TABLE `posts` ADD CONSTRAINT `fk_posts_created_by` FOREIGN KEY (`created_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL");
         }
-        // Expand post status enum to support content provider approval queue
         $pdo->exec("ALTER TABLE `posts` MODIFY COLUMN `status` ENUM('draft','pending_approval','scheduled','published','failed') COLLATE utf8mb4_bin DEFAULT 'draft'");
     }
 
@@ -375,6 +370,29 @@ try {
     if (migration_table_exists($pdo, 'posts')) {
         if (!migration_column_exists($pdo, 'posts', 'title')) {
             $pdo->exec("ALTER TABLE `posts` ADD COLUMN `title` VARCHAR(255) COLLATE utf8mb4_bin DEFAULT NULL AFTER `tags`");
+        }
+    }
+
+    // v.1.1.1
+    // Migration: Add YouTube video duration filters and Facebook/Instagram hashtags/media filters to channel_automations
+    if (migration_table_exists($pdo, 'channel_automations')) {
+        if (!migration_column_exists($pdo, 'channel_automations', 'yt_duration_preset')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `yt_duration_preset` VARCHAR(30) COLLATE utf8mb4_bin NOT NULL DEFAULT 'any' AFTER `youtube_content_type`");
+        }
+        if (!migration_column_exists($pdo, 'channel_automations', 'yt_min_minutes')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `yt_min_minutes` INT NOT NULL DEFAULT 0 AFTER `yt_duration_preset`");
+        }
+        if (!migration_column_exists($pdo, 'channel_automations', 'yt_max_minutes')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `yt_max_minutes` INT NOT NULL DEFAULT 0 AFTER `yt_min_minutes`");
+        }
+        if (!migration_column_exists($pdo, 'channel_automations', 'social_media_filter')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `social_media_filter` VARCHAR(30) COLLATE utf8mb4_bin NOT NULL DEFAULT 'all' AFTER `yt_max_minutes`");
+        }
+        if (!migration_column_exists($pdo, 'channel_automations', 'filter_hashtags')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `filter_hashtags` VARCHAR(500) COLLATE utf8mb4_bin DEFAULT NULL AFTER `social_media_filter`");
+        }
+        if (!migration_column_exists($pdo, 'channel_automations', 'filter_match_mode')) {
+            $pdo->exec("ALTER TABLE `channel_automations` ADD COLUMN `filter_match_mode` VARCHAR(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'any' AFTER `filter_hashtags`");
         }
     }
 
