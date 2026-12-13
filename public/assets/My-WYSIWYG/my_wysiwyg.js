@@ -1,3 +1,5 @@
+// my_wysiwyg.js
+
 /**
  * my_wysiwyg.js
  * Core class for My WYSIWYG
@@ -5,27 +7,28 @@
 class MyWysiwyg {
     constructor(selector, options = {}) {
         this.textarea = typeof selector === 'string' ? document.querySelector(selector) : selector;
-        
+
         if (!this.textarea || this.textarea.tagName !== 'TEXTAREA') {
             console.error('MyWysiwyg: Target element must be a textarea.');
             return;
         }
 
-        // Updated default options with full formatting suite
+        // Updated default options with full formatting suite and theme support
         this.options = Object.assign({
             lang: 'en',
+            theme: 'light', // 'light', 'dark', or 'auto'
             maxChars: Infinity,
             minHeight: '150px', // Default minimum height
             maxHeight: '400px', // Default maximum height before scrollbars
             placeholder: this.textarea.getAttribute('placeholder') || '',
             toolbar: [
                 'fontName', 'fontSize', 'foreColor', '|',
-                'bold', 'italic', 'underline', '|', 
+                'bold', 'italic', 'underline', '|',
                 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '|',
-                'ul', 'ol', '|', 
-                'link', 'image', 'video', 'emoji', '|', 
-                'code', 'hr', '|', 
-                'undo', 'redo', '|', 
+                'ul', 'ol', '|',
+                'link', 'image', 'video', 'emoji', '|',
+                'code', 'hr', '|',
+                'undo', 'redo', '|',
                 'html'
             ],
             emojis: {
@@ -37,13 +40,17 @@ class MyWysiwyg {
             }
         }, options);
 
-        this.i18n = typeof MyWysiwygI18n !== 'undefined' && MyWysiwygI18n[this.options.lang] 
-                    ? MyWysiwygI18n[this.options.lang] 
-                    : { chars: 'Chars', editLink: 'Edit', removeLink: 'Unlink' }; 
-                    
+        this.i18n = typeof MyWysiwygI18n !== 'undefined' && MyWysiwygI18n[this.options.lang]
+            ? MyWysiwygI18n[this.options.lang]
+            : { chars: 'Chars', editLink: 'Edit', removeLink: 'Unlink' };
+
         this.isHtmlView = false;
         this.savedSelection = null;
         this.activeLinkNode = null;
+        this._emojiPickerBuilt = false;
+        this._isEmpty = null;
+        this._limitReached = false;
+        this._boundDocClick = this._handleDocumentClick.bind(this);
 
         this._init();
     }
@@ -52,46 +59,78 @@ class MyWysiwyg {
         this.textarea.classList.add('my-wysiwyg-hidden');
         this.container = document.createElement('div');
         this.container.className = 'my-wysiwyg-container';
+        this.setTheme(this.options.theme);
 
-        this._buildEmojiPicker(); // Build early
+        this._buildEmojiPicker(); // Create container shell; populate lazily on first open
         this._buildToolbar();
         this._buildEditor();
         this._buildLinkTooltip();
         this._buildStatusBar();
 
-        this.container.appendChild(this.toolbar);
-        this.container.appendChild(this.editor);
-        this.container.appendChild(this.linkTooltip);
-        this.container.appendChild(this.emojiPicker); // Append directly to main container
-        this.container.appendChild(this.statusbar);
+        const fragment = document.createDocumentFragment();
+        fragment.appendChild(this.toolbar);
+        fragment.appendChild(this.editor);
+        fragment.appendChild(this.linkTooltip);
+        fragment.appendChild(this.emojiPicker);
+        fragment.appendChild(this.statusbar);
+        this.container.appendChild(fragment);
+
         this.textarea.parentNode.insertBefore(this.container, this.textarea);
 
-        document.addEventListener('click', (e) => {
-            // Close emoji picker if clicking outside both the picker and the trigger button
-            if (this.emojiPicker && !e.target.closest('.my-wysiwyg-emoji-picker') && !e.target.closest('.btn-emoji-trigger')) {
-                this.emojiPicker.classList.remove('show');
-            }
-            if (this.linkTooltip && !e.target.closest('.my-wysiwyg-editor') && !e.target.closest('.my-wysiwyg-link-tooltip')) {
-                this._hideLinkTooltip();
-            }
-        });
+        document.addEventListener('click', this._boundDocClick);
 
-        document.execCommand('defaultParagraphSeparator', false, 'p');
-        this.editor.innerHTML = this.textarea.value;
+        try {
+            document.execCommand('defaultParagraphSeparator', false, 'p');
+        } catch (e) {
+            // Ignore in environments that do not support defaultParagraphSeparator
+        }
+
+        this.editor.innerHTML = this._sanitizeHtml(this.textarea.value);
         this._updateCharCount();
         this._checkEmptyState();
+    }
+
+    /**
+     * Handles outside clicks to close open popups efficiently
+     * @param {MouseEvent} e
+     */
+    _handleDocumentClick(e) {
+        if (this.emojiPicker && this.emojiPicker.classList.contains('show') &&
+            !e.target.closest('.my-wysiwyg-emoji-picker') &&
+            !e.target.closest('.btn-emoji-trigger')) {
+            this.emojiPicker.classList.remove('show');
+        }
+        if (this.linkTooltip && this.linkTooltip.classList.contains('show') &&
+            !e.target.closest('.my-wysiwyg-editor') &&
+            !e.target.closest('.my-wysiwyg-link-tooltip')) {
+            this._hideLinkTooltip();
+        }
+    }
+
+    /**
+     * Sets the active theme ('light', 'dark', or 'auto')
+     * @param {string} theme
+     */
+    setTheme(theme) {
+        const validThemes = ['light', 'dark', 'auto'];
+        const resolved = validThemes.includes(theme) ? theme : 'light';
+        this.options.theme = resolved;
+        if (this.container) {
+            this.container.setAttribute('data-theme', resolved);
+        }
     }
 
     _buildToolbar() {
         this.toolbar = document.createElement('div');
         this.toolbar.className = 'my-wysiwyg-toolbar';
+        const fragment = document.createDocumentFragment();
 
         this.options.toolbar.forEach(action => {
             if (action === '|') {
                 const divider = document.createElement('div');
                 divider.className = 'my-wysiwyg-divider';
-                this.toolbar.appendChild(divider);
-                return; 
+                fragment.appendChild(divider);
+                return;
             }
 
             // Custom UI: Font Family Dropdown
@@ -102,14 +141,15 @@ class MyWysiwyg {
                 const fonts = ['Arial', 'Courier New', 'Georgia', 'Impact', 'Tahoma', 'Times New Roman', 'Verdana'];
                 fonts.forEach(f => {
                     const opt = document.createElement('option');
-                    opt.value = f; opt.innerText = f;
+                    opt.value = f;
+                    opt.textContent = f;
                     select.appendChild(opt);
                 });
                 select.addEventListener('change', (e) => {
                     this._executeCommand('fontName', e.target.value);
-                    select.selectedIndex = 0; // Reset after selection
+                    select.selectedIndex = 0;
                 });
-                this.toolbar.appendChild(select);
+                fragment.appendChild(select);
                 return;
             }
 
@@ -119,19 +159,20 @@ class MyWysiwyg {
                 select.className = 'my-wysiwyg-select';
                 select.title = this.i18n.fontSize || 'Size';
                 const sizes = [
-                    {val: '1', txt: 'Small'}, 
-                    {val: '3', txt: 'Normal'}, 
-                    {val: '5', txt: 'Large'}, 
-                    {val: '7', txt: 'Huge'}
+                    { val: '1', txt: 'Small' },
+                    { val: '3', txt: 'Normal' },
+                    { val: '5', txt: 'Large' },
+                    { val: '7', txt: 'Huge' }
                 ];
                 sizes.forEach(s => {
                     const opt = document.createElement('option');
-                    opt.value = s.val; opt.innerText = s.txt;
+                    opt.value = s.val;
+                    opt.textContent = s.txt;
                     select.appendChild(opt);
                 });
-                select.selectedIndex = 1; // Default to normal
+                select.selectedIndex = 1;
                 select.addEventListener('change', (e) => this._executeCommand('fontSize', e.target.value));
-                this.toolbar.appendChild(select);
+                fragment.appendChild(select);
                 return;
             }
 
@@ -141,21 +182,21 @@ class MyWysiwyg {
                 input.type = 'color';
                 input.className = 'my-wysiwyg-color-picker';
                 input.title = this.i18n.foreColor || 'Color';
-                input.value = '#212529'; // Default black/dark gray
+                input.value = '#212529';
                 input.addEventListener('input', (e) => this._executeCommand('foreColor', e.target.value));
-                this.toolbar.appendChild(input);
+                fragment.appendChild(input);
                 return;
             }
 
             // Custom UI: Emoji Dropdown (Dynamic Positioning)
             if (action === 'emoji') {
                 const btn = this._createButton(action);
-                btn.classList.add('btn-emoji-trigger'); // Custom class for outside-click detection
+                btn.classList.add('btn-emoji-trigger');
                 btn.addEventListener('click', (e) => {
                     e.preventDefault();
                     this._toggleEmojiPicker(btn);
                 });
-                this.toolbar.appendChild(btn);
+                fragment.appendChild(btn);
                 return;
             }
 
@@ -165,18 +206,20 @@ class MyWysiwyg {
                 e.preventDefault();
                 this._executeCommand(action);
             });
-            this.toolbar.appendChild(btn);
+            fragment.appendChild(btn);
         });
 
         const expandBtn = document.createElement('button');
         expandBtn.className = 'my-wysiwyg-btn expand-btn';
         expandBtn.type = 'button';
         expandBtn.title = this.i18n.expand || 'Expand';
-        expandBtn.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+        expandBtn.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
         expandBtn.addEventListener('click', () => {
             this.toolbar.classList.toggle('expanded');
         });
-        this.toolbar.appendChild(expandBtn);
+        fragment.appendChild(expandBtn);
+
+        this.toolbar.appendChild(fragment);
     }
 
     _createButton(action) {
@@ -191,72 +234,79 @@ class MyWysiwyg {
     _buildEmojiPicker() {
         this.emojiPicker = document.createElement('div');
         this.emojiPicker.className = 'my-wysiwyg-emoji-picker';
-        
-        // Iterate through each category defined in options
+
+        // Single delegated click listener for all emoji buttons
+        this.emojiPicker.addEventListener('click', (e) => {
+            const btn = e.target.closest('.my-wysiwyg-emoji-btn');
+            if (!btn) return;
+            e.preventDefault();
+            this._restoreSelection();
+            document.execCommand('insertText', false, btn.textContent);
+            this.emojiPicker.classList.remove('show');
+            this._handleInput();
+        });
+    }
+
+    /**
+     * Populates emoji picker categories lazily on first open
+     */
+    _populateEmojiPicker() {
+        if (this._emojiPickerBuilt) return;
+
+        const fragment = document.createDocumentFragment();
+
         for (const [categoryName, emojiArray] of Object.entries(this.options.emojis)) {
-            
-            // Create category container
             const categorySection = document.createElement('div');
             categorySection.className = 'my-wysiwyg-emoji-category';
-            
-            // Create category title
+
             const categoryTitle = document.createElement('div');
             categoryTitle.className = 'my-wysiwyg-emoji-title';
-            categoryTitle.innerText = categoryName;
+            categoryTitle.textContent = categoryName;
             categorySection.appendChild(categoryTitle);
 
-            // Create grid for emojis within this category
             const grid = document.createElement('div');
             grid.className = 'my-wysiwyg-emoji-grid';
 
-            // Populate grid with buttons
             emojiArray.forEach(emoji => {
                 const btn = document.createElement('button');
                 btn.className = 'my-wysiwyg-emoji-btn';
                 btn.type = 'button';
-                btn.innerHTML = emoji;
-                btn.title = emoji; // Hover accessibility
-                
-                btn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    this._restoreSelection();
-                    document.execCommand('insertText', false, emoji);
-                    this.emojiPicker.classList.remove('show');
-                    this._handleInput();
-                });
-                
+                btn.textContent = emoji;
+                btn.title = emoji;
                 grid.appendChild(btn);
             });
 
             categorySection.appendChild(grid);
-            this.emojiPicker.appendChild(categorySection);
+            fragment.appendChild(categorySection);
         }
+
+        this.emojiPicker.appendChild(fragment);
+        this._emojiPickerBuilt = true;
     }
 
     /**
      * Toggles and dynamically positions the emoji picker
-     * @param {HTMLElement} btn 
+     * @param {HTMLElement} btn
      */
     _toggleEmojiPicker(btn) {
         const isShowing = this.emojiPicker.classList.contains('show');
-        
+
         if (isShowing) {
             this.emojiPicker.classList.remove('show');
         } else {
-            this.emojiPicker.classList.add('show');
+            this._populateEmojiPicker();
             this._saveSelection();
+            this.emojiPicker.classList.add('show');
 
-            // Calculate position relative to the main container
             const containerRect = this.container.getBoundingClientRect();
             const btnRect = btn.getBoundingClientRect();
+            const pickerWidth = this.emojiPicker.offsetWidth || 280;
 
-            // Position immediately below the button
-            let topPos = (btnRect.bottom - containerRect.top) + 4; // 4px offset
-            let leftPos = (btnRect.left - containerRect.left);
+            const topPos = (btnRect.bottom - containerRect.top) + 4;
+            let leftPos = btnRect.left - containerRect.left;
 
-            // Prevent picker from overflowing the right side of the container
-            if (leftPos + 220 > containerRect.width) { // 220px is picker width
-                leftPos = containerRect.width - 230;
+            if (leftPos + pickerWidth > containerRect.width) {
+                leftPos = Math.max(8, containerRect.width - pickerWidth - 8);
             }
 
             this.emojiPicker.style.top = `${topPos}px`;
@@ -270,13 +320,13 @@ class MyWysiwyg {
         this.editor.setAttribute('contenteditable', 'true');
         this.editor.style.minHeight = this.options.minHeight;
         this.editor.style.maxHeight = this.options.maxHeight;
-        // Set the placeholder attribute for CSS to read
+
         if (this.options.placeholder) {
             this.editor.setAttribute('data-placeholder', this.options.placeholder);
         }
+
         this.editor.addEventListener('input', () => this._handleInput());
         this.editor.addEventListener('blur', () => this._syncTextarea());
-        
         this.editor.addEventListener('click', () => this._checkLinkInteraction());
         this.editor.addEventListener('keyup', (e) => {
             if (e.key.startsWith('Arrow')) this._checkLinkInteraction();
@@ -295,18 +345,16 @@ class MyWysiwyg {
     /**
      * Blocks typing if the character limit is reached,
      * accounting for control keys and text selection replacements.
-     * @param {KeyboardEvent} e 
+     * @param {KeyboardEvent} e
      */
     _handleKeydown(e) {
         if (this.options.maxChars === Infinity) return;
 
-        // Allow navigation, deletion, and standard control keys
         const allowedKeys = [
             'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
             'Home', 'End', 'Tab'
         ];
 
-        // Allow system shortcuts (Ctrl+A, Ctrl+C, Ctrl+Z, etc.)
         if (allowedKeys.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) {
             return;
         }
@@ -314,59 +362,66 @@ class MyWysiwyg {
         const textContent = this.editor.innerText || this.editor.textContent;
         const selectedTextLength = window.getSelection().toString().length;
 
-        // If current length (minus any text we are about to overwrite) 
-        // is at or above the limit, block the keypress completely
         if (textContent.length - selectedTextLength >= this.options.maxChars) {
             e.preventDefault();
         }
     }
 
     /**
-     * Intercepts copy/paste events to dynamically truncate incoming 
-     * text if it exceeds the maximum character limit.
-     * @param {ClipboardEvent} e 
+     * Intercepts paste events to sanitize incoming HTML and enforce maxChars limit.
+     * @param {ClipboardEvent} e
      */
     _handlePaste(e) {
-        if (this.options.maxChars === Infinity) return;
+        const clipboard = e.clipboardData || window.clipboardData;
+        if (!clipboard) return;
 
-        // Retrieve incoming plain text
-        const pastedText = (e.clipboardData || window.clipboardData).getData('text');
-        const textContent = this.editor.innerText || this.editor.textContent;
-        const selectedTextLength = window.getSelection().toString().length;
-        
-        // Calculate how many characters we actually have stored
-        const currentLength = textContent.length - selectedTextLength;
-        
-        // If the paste operation would break the limit
-        if (currentLength + pastedText.length > this.options.maxChars) {
-            e.preventDefault(); // Stop native pasting mechanism
-            
-            const availableSpace = this.options.maxChars - currentLength;
-            
-            if (availableSpace > 0) {
-                // Slice the string and insert only what fits safely
-                const textToInsert = pastedText.substring(0, availableSpace);
-                document.execCommand('insertText', false, textToInsert);
+        const pastedText = clipboard.getData('text/plain') || clipboard.getData('text') || '';
+        const pastedHtml = clipboard.getData('text/html');
+
+        if (this.options.maxChars !== Infinity) {
+            const textContent = this.editor.innerText || this.editor.textContent;
+            const selectedTextLength = window.getSelection().toString().length;
+            const currentLength = textContent.length - selectedTextLength;
+
+            if (currentLength + pastedText.length > this.options.maxChars) {
+                e.preventDefault();
+                const availableSpace = this.options.maxChars - currentLength;
+                if (availableSpace > 0) {
+                    const textToInsert = pastedText.substring(0, availableSpace);
+                    document.execCommand('insertText', false, textToInsert);
+                }
+                this._handleInput();
+                return;
             }
-            
-            // Manually trigger UI and data sync
+        }
+
+        // Sanitize rich HTML on paste to prevent XSS via clipboard
+        if (pastedHtml && !this.isHtmlView) {
+            e.preventDefault();
+            const safeHtml = this._sanitizeHtml(pastedHtml);
+            if (safeHtml) {
+                document.execCommand('insertHTML', false, safeHtml);
+            } else if (pastedText) {
+                document.execCommand('insertText', false, pastedText);
+            }
             this._handleInput();
         }
     }
 
     /**
-     * Evaluates if the editor is empty (ignoring invisible browser-generated tags)
-     * and triggers the CSS placeholder
+     * Evaluates if the editor is empty and updates the attribute only when state changes
      */
     _checkEmptyState() {
         const html = this.editor.innerHTML.trim();
-        // Browsers often leave a <br> or empty <p> when content is deleted
         const isEmpty = html === '' || html === '<br>' || html === '<p><br></p>' || html === '<p></p>';
-        
-        if (isEmpty) {
-            this.editor.setAttribute('data-empty', 'true');
-        } else {
-            this.editor.removeAttribute('data-empty');
+
+        if (isEmpty !== this._isEmpty) {
+            this._isEmpty = isEmpty;
+            if (isEmpty) {
+                this.editor.setAttribute('data-empty', 'true');
+            } else {
+                this.editor.removeAttribute('data-empty');
+            }
         }
     }
 
@@ -377,7 +432,7 @@ class MyWysiwyg {
         this.linkTooltip.className = 'my-wysiwyg-link-tooltip';
 
         const editBtn = document.createElement('span');
-        editBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width:14px;height:14px;display:block;stroke:currentColor;fill:none;stroke-width:2;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`;
+        editBtn.innerHTML = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;display:block;stroke:currentColor;fill:none;stroke-width:2;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
         editBtn.title = this.i18n.editLink;
         editBtn.addEventListener('click', (e) => {
             e.preventDefault();
@@ -386,7 +441,7 @@ class MyWysiwyg {
 
         const removeBtn = document.createElement('span');
         removeBtn.className = 'remove-link';
-        removeBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width:14px;height:14px;display:block;stroke:currentColor;fill:none;stroke-width:2;"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>`;
+        removeBtn.innerHTML = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;display:block;stroke:currentColor;fill:none;stroke-width:2;"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>';
         removeBtn.title = this.i18n.removeLink;
         removeBtn.addEventListener('click', (e) => {
             e.preventDefault();
@@ -417,7 +472,7 @@ class MyWysiwyg {
         const containerRect = this.container.getBoundingClientRect();
         const anchorRect = anchorElement.getBoundingClientRect();
         let topPos = (anchorRect.top - containerRect.top) + this.editor.scrollTop - 40;
-        let leftPos = (anchorRect.left - containerRect.left);
+        let leftPos = anchorRect.left - containerRect.left;
 
         if (topPos < 0) topPos = (anchorRect.bottom - containerRect.top) + this.editor.scrollTop + 5;
         if (leftPos < 0) leftPos = 10;
@@ -433,10 +488,13 @@ class MyWysiwyg {
 
     _editActiveLink() {
         if (!this.activeLinkNode) return;
-        const newUrl = prompt(this.i18n.link + ' URL:', this.activeLinkNode.href);
+        const newUrl = prompt((this.i18n.link || 'Link') + ' URL:', this.activeLinkNode.href);
         if (newUrl !== null) {
-            this.activeLinkNode.href = this._sanitizeUrl(newUrl);
-            this._handleInput();
+            const safeUrl = this._sanitizeUrl(newUrl);
+            if (safeUrl) {
+                this.activeLinkNode.href = safeUrl;
+                this._handleInput();
+            }
         }
         this._hideLinkTooltip();
     }
@@ -451,10 +509,106 @@ class MyWysiwyg {
 
     /* --- SECURITY & EXECUTION --- */
 
+    /**
+     * Validates URLs against dangerous schemes including obfuscated control chars
+     * @param {string} url
+     * @returns {string|null}
+     */
     _sanitizeUrl(url) {
-        if (!url) return null;
-        if (/^(javascript|vbscript|data):/i.test(url.trim())) return null;
-        return url;
+        if (!url || typeof url !== 'string') return null;
+        const trimmed = url.trim();
+        if (!trimmed) return null;
+        // Strip ASCII control characters and whitespace to prevent scheme bypasses
+        const normalized = trimmed.replace(/[\u0000-\u0020\u007F]+/g, '');
+        if (/^(javascript|vbscript|data):/i.test(normalized)) return null;
+        return trimmed;
+    }
+
+    /**
+     * Sanitizes HTML strings using an inert <template> element
+     * @param {string} html
+     * @returns {string}
+     */
+    _sanitizeHtml(html) {
+        if (!html || typeof html !== 'string') return '';
+
+        const template = document.createElement('template');
+        template.innerHTML = html;
+
+        const blockedTags = new Set([
+            'SCRIPT', 'STYLE', 'OBJECT', 'EMBED', 'APPLET', 'BASE',
+            'LINK', 'META', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA',
+            'SELECT', 'OPTION', 'SVG', 'MATH', 'NOSCRIPT'
+        ]);
+        const urlAttrs = new Set(['href', 'src', 'action', 'poster', 'cite', 'xlink:href', 'formaction']);
+
+        const cleanNode = (root) => {
+            const children = Array.from(root.childNodes);
+            for (const node of children) {
+                if (node.nodeType === 8) {
+                    // Remove HTML comments
+                    node.remove();
+                    continue;
+                }
+                if (node.nodeType !== 1) continue;
+
+                const tagName = node.tagName.toUpperCase();
+                if (blockedTags.has(tagName)) {
+                    node.remove();
+                    continue;
+                }
+
+                // Validate attributes
+                const attrs = Array.from(node.attributes);
+                for (const attr of attrs) {
+                    const attrName = attr.name.toLowerCase();
+
+                    // Remove inline event handlers and srcdoc
+                    if (attrName.startsWith('on') || attrName === 'srcdoc') {
+                        node.removeAttribute(attr.name);
+                        continue;
+                    }
+
+                    // Validate URL attributes
+                    if (urlAttrs.has(attrName)) {
+                        const safeVal = this._sanitizeUrl(attr.value);
+                        if (!safeVal) {
+                            node.removeAttribute(attr.name);
+                        } else {
+                            node.setAttribute(attr.name, safeVal);
+                        }
+                        continue;
+                    }
+
+                    // Strip dangerous CSS values inside inline styles
+                    if (attrName === 'style') {
+                        const val = attr.value;
+                        if (/(expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:|url\s*\()/i.test(val)) {
+                            node.removeAttribute('style');
+                        }
+                    }
+                }
+
+                // Enforce safe iframe sources
+                if (tagName === 'IFRAME') {
+                    const src = node.getAttribute('src');
+                    if (!src || !/^(https?:)?\/\//i.test(src)) {
+                        node.remove();
+                        continue;
+                    }
+                }
+
+                // Prevent reverse tabnabbing on external links
+                if (tagName === 'A' && node.getAttribute('target') === '_blank') {
+                    node.setAttribute('rel', 'noopener noreferrer');
+                }
+
+                cleanNode(node);
+            }
+        };
+
+        cleanNode(template.content);
+        return template.innerHTML;
     }
 
     _escapeHTML(str) {
@@ -464,7 +618,7 @@ class MyWysiwyg {
     }
 
     _executeCommand(command, value = null) {
-        if (this.isHtmlView && command !== 'html') return; 
+        if (this.isHtmlView && command !== 'html') return;
 
         let url, htmlToInsert;
 
@@ -473,36 +627,36 @@ class MyWysiwyg {
                 this._toggleHtmlView();
                 break;
             case 'link':
-                url = this._sanitizeUrl(prompt(this.i18n.link + ' URL:'));
+                url = this._sanitizeUrl(prompt((this.i18n.link || 'Link') + ' URL:'));
                 if (url) document.execCommand('createLink', false, url);
                 break;
             case 'image':
-                url = this._sanitizeUrl(prompt(this.i18n.image + ' URL:'));
+                url = this._sanitizeUrl(prompt((this.i18n.image || 'Image') + ' URL:'));
                 if (url) document.execCommand('insertImage', false, url);
                 break;
             case 'video':
-                url = this._sanitizeUrl(prompt(this.i18n.video + ' (YouTube Embed URL):'));
+                url = this._sanitizeUrl(prompt((this.i18n.video || 'Video') + ' (YouTube Embed URL):'));
                 if (url) {
-                    htmlToInsert = `<iframe width="560" height="315" src="${url}" frameborder="0" allowfullscreen></iframe><br/>`;
+                    const safeUrl = this._escapeHTML(url);
+                    htmlToInsert = `<iframe width="560" height="315" src="${safeUrl}" frameborder="0" allowfullscreen></iframe><br/>`;
                     document.execCommand('insertHTML', false, htmlToInsert);
                 }
                 break;
-            case 'code':
+            case 'code': {
                 const selection = window.getSelection().toString();
                 const safeCode = this._escapeHTML(selection || 'Code here...');
                 htmlToInsert = `<pre><code>${safeCode}</code></pre><br/>`;
                 document.execCommand('insertHTML', false, htmlToInsert);
                 break;
+            }
             case 'hr':
                 document.execCommand('insertHorizontalRule', false, null);
                 break;
-            // Native formats that might require a value
             case 'fontName':
             case 'fontSize':
             case 'foreColor':
                 document.execCommand(command, false, value);
                 break;
-            // Alignments
             case 'alignLeft': document.execCommand('justifyLeft', false, null); break;
             case 'alignCenter': document.execCommand('justifyCenter', false, null); break;
             case 'alignRight': document.execCommand('justifyRight', false, null); break;
@@ -512,7 +666,7 @@ class MyWysiwyg {
             default:
                 document.execCommand(command, false, null);
         }
-        
+
         this._handleInput();
         if (command !== 'fontName' && command !== 'fontSize' && command !== 'foreColor') {
             this.editor.focus();
@@ -542,19 +696,21 @@ class MyWysiwyg {
             this.editor.style.fontFamily = 'monospace';
             this.editor.style.whiteSpace = 'pre-wrap';
         } else {
-            this.editor.innerHTML = this.editor.textContent;
+            this.editor.innerHTML = this._sanitizeHtml(this.editor.textContent);
             this.editor.style.fontFamily = '';
             this.editor.style.whiteSpace = 'normal';
         }
     }
 
     _handleInput() {
-        let currentLength = (this.editor.innerText || this.editor.textContent).length;
-        if (this.options.maxChars !== Infinity && currentLength > this.options.maxChars) {
-            this.statusbar.classList.add('limit-reached');
-        } else {
-            this.statusbar.classList.remove('limit-reached');
+        const currentLength = (this.editor.innerText || this.editor.textContent).length;
+        const isLimitReached = this.options.maxChars !== Infinity && currentLength > this.options.maxChars;
+
+        if (isLimitReached !== this._limitReached) {
+            this._limitReached = isLimitReached;
+            this.statusbar.classList.toggle('limit-reached', isLimitReached);
         }
+
         this._updateCharCount(currentLength);
         this._syncTextarea();
         this._checkEmptyState();
@@ -565,9 +721,9 @@ class MyWysiwyg {
     }
 
     _updateCharCount(length = null) {
-        let currentLength = length !== null ? length : (this.editor.innerText || this.editor.textContent).length;
-        let limitText = this.options.maxChars === Infinity ? '&infin;' : this.options.maxChars;
-        this.charCounter.innerHTML = `${currentLength} / ${limitText} ${(this.i18n.chars || 'Chars')}`;
+        const currentLength = length !== null ? length : (this.editor.innerText || this.editor.textContent).length;
+        const limitText = this.options.maxChars === Infinity ? '∞' : this.options.maxChars;
+        this.charCounter.textContent = `${currentLength} / ${limitText} ${this.i18n.chars || 'Chars'}`;
     }
 
     _getIconForAction(action) {
@@ -595,16 +751,23 @@ class MyWysiwyg {
     }
 
     /**
-     * Programmatically sets the HTML content of the editor.
+     * Programmatically sets the sanitized HTML content of the editor.
      * Use an empty string '' to clear the editor completely.
      * @param {string} html - The HTML content to insert
      */
     setHtml(html) {
-        // Set the content in the visual editor div
-        this.editor.innerHTML = html;
-
-        // Re-trigger the input handler to automatically sync the hidden textarea,
-        // update the character counters, and toggle the empty state placeholder
+        this.editor.innerHTML = this._sanitizeHtml(html);
         this._handleInput();
+    }
+
+    /**
+     * Cleanly tears down the editor instance and removes global listeners
+     */
+    destroy() {
+        document.removeEventListener('click', this._boundDocClick);
+        if (this.container && this.container.parentNode) {
+            this.container.parentNode.removeChild(this.container);
+        }
+        this.textarea.classList.remove('my-wysiwyg-hidden');
     }
 }

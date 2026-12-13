@@ -1,55 +1,116 @@
+/* my_wysiwyg.css */
+
 /**
  * my_wysiwyg.css
- * Core styles for My WYSIWYG editor
+ * Core styles and Light/Dark theme support for My WYSIWYG editor
  */
 
 :root {
     --my-wysiwyg-border: #ced4da;
-    --my-wysiwyg-bg: #fff;
+    --my-wysiwyg-bg: #ffffff;
     --my-wysiwyg-toolbar-bg: #f8f9fa;
     --my-wysiwyg-btn-hover: #e2e6ea;
     --my-wysiwyg-text: #212529;
+    --my-wysiwyg-muted: #666666;
+    --my-wysiwyg-placeholder: #6c757d;
+    --my-wysiwyg-divider: #d1d5db;
+    --my-wysiwyg-select-bg: #ffffff;
+    --my-wysiwyg-link: #007bff;
+    --my-wysiwyg-code-bg: #2d2d2d;
+    --my-wysiwyg-code-text: #cccccc;
+    --my-wysiwyg-tooltip-bg: #212529;
+    --my-wysiwyg-tooltip-text: #ffffff;
+    --my-wysiwyg-tooltip-muted: #adb5bd;
+    --my-wysiwyg-danger: #dc3545;
+    --my-wysiwyg-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     --my-wysiwyg-radius: 4px;
 }
 
+/* Dark Theme Variables */
+.my-wysiwyg-container[data-theme="dark"] {
+    --my-wysiwyg-border: #374151;
+    --my-wysiwyg-bg: #1f2937;
+    --my-wysiwyg-toolbar-bg: #111827;
+    --my-wysiwyg-btn-hover: #374151;
+    --my-wysiwyg-text: #f3f4f6;
+    --my-wysiwyg-muted: #9ca3af;
+    --my-wysiwyg-placeholder: #6b7280;
+    --my-wysiwyg-divider: #374151;
+    --my-wysiwyg-select-bg: #1f2937;
+    --my-wysiwyg-link: #60a5fa;
+    --my-wysiwyg-code-bg: #111827;
+    --my-wysiwyg-code-text: #e5e7eb;
+    --my-wysiwyg-tooltip-bg: #111827;
+    --my-wysiwyg-tooltip-text: #f9fafb;
+    --my-wysiwyg-tooltip-muted: #9ca3af;
+    --my-wysiwyg-danger: #f87171;
+    --my-wysiwyg-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+}
+
+/* Auto Theme (Follows OS Preference) */
+@media (prefers-color-scheme: dark) {
+    .my-wysiwyg-container[data-theme="auto"] {
+        --my-wysiwyg-border: #374151;
+        --my-wysiwyg-bg: #1f2937;
+        --my-wysiwyg-toolbar-bg: #111827;
+        --my-wysiwyg-btn-hover: #374151;
+        --my-wysiwyg-text: #f3f4f6;
+        --my-wysiwyg-muted: #9ca3af;
+        --my-wysiwyg-placeholder: #6b7280;
+        --my-wysiwyg-divider: #374151;
+        --my-wysiwyg-select-bg: #1f2937;
+        --my-wysiwyg-link: #60a5fa;
+        --my-wysiwyg-code-bg: #111827;
+        --my-wysiwyg-code-text: #e5e7eb;
+        --my-wysiwyg-tooltip-bg: #111827;
+        --my-wysiwyg-tooltip-text: #f9fafb;
+        --my-wysiwyg-tooltip-muted: #9ca3af;
+        --my-wysiwyg-danger: #f87171;
+        --my-wysiwyg-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+        color-scheme: dark;
+    }
+}
+
 .my-wysiwyg-container {
-    width: 100%; 
+    width: 100%;
     box-sizing: border-box;
     border: 1px solid var(--my-wysiwyg-border);
     border-radius: var(--my-wysiwyg-radius);
     background: var(--my-wysiwyg-bg);
+    color: var(--my-wysiwyg-text);
     display: flex;
     flex-direction: column;
     font-family: system-ui, -apple-system, sans-serif;
     position: relative;
 }
 
-/* RESPONSIVE TOOLBAR MAGIC */
+/* Responsive Toolbar */
 .my-wysiwyg-toolbar {
     background: var(--my-wysiwyg-toolbar-bg);
     border-bottom: 1px solid var(--my-wysiwyg-border);
     border-top-left-radius: var(--my-wysiwyg-radius);
     border-top-right-radius: var(--my-wysiwyg-radius);
     display: flex;
-    flex-wrap: wrap;       /* Allows buttons to flow to the next line */
-    padding: 8px 40px 8px 8px; /* Right padding makes room for the absolute expand button */
+    flex-wrap: wrap;
+    padding: 8px 40px 8px 8px;
     gap: 6px;
     align-items: center;
     position: relative;
-    max-height: 48px;      /* Strictly ONE row height by default */
-    overflow: hidden;      /* Hides everything that wraps to the second line */
+    max-height: 48px;
+    overflow: hidden;
     transition: max-height 0.3s ease;
 }
 
 .my-wysiwyg-toolbar.expanded {
-    max-height: 300px;     /* Reveals all wrapped items */
+    max-height: 300px;
     overflow: visible;
 }
 
 .my-wysiwyg-divider {
     width: 1px;
     height: 24px;
-    background-color: #d1d5db;
+    background-color: var(--my-wysiwyg-divider);
     margin: 0 4px;
 }
 
@@ -65,7 +126,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.2s ease;
+    transition: background-color 0.2s ease;
     min-width: 32px;
     height: 32px;
     box-sizing: border-box;
@@ -104,7 +165,9 @@
     cursor: pointer;
     background: transparent;
     flex-shrink: 0;
+    box-sizing: border-box;
 }
+
 .my-wysiwyg-color-picker:hover {
     background: var(--my-wysiwyg-btn-hover);
 }
@@ -113,9 +176,9 @@
 .my-wysiwyg-select {
     height: 32px;
     padding: 0 8px;
-    border: 1px solid #ced4da;
+    border: 1px solid var(--my-wysiwyg-border);
     border-radius: 4px;
-    background: #fff;
+    background: var(--my-wysiwyg-select-bg);
     color: var(--my-wysiwyg-text);
     font-size: 13px;
     cursor: pointer;
@@ -132,11 +195,28 @@
     padding: 15px;
     outline: none;
     line-height: 1.5;
+    box-sizing: border-box;
+    color: var(--my-wysiwyg-text);
 }
 
-.my-wysiwyg-editor a { color: #007bff; text-decoration: underline; cursor: pointer; }
-.my-wysiwyg-editor pre { background: #2d2d2d; color: #ccc; padding: 10px; border-radius: 4px; overflow-x: auto; font-family: monospace; }
-.my-wysiwyg-editor p { margin: 0 0 10px 0; }
+.my-wysiwyg-editor a {
+    color: var(--my-wysiwyg-link);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.my-wysiwyg-editor pre {
+    background: var(--my-wysiwyg-code-bg);
+    color: var(--my-wysiwyg-code-text);
+    padding: 10px;
+    border-radius: 4px;
+    overflow-x: auto;
+    font-family: monospace;
+}
+
+.my-wysiwyg-editor p {
+    margin: 0 0 10px 0;
+}
 
 /* Status Bar */
 .my-wysiwyg-statusbar {
@@ -146,36 +226,39 @@
     border-bottom-right-radius: var(--my-wysiwyg-radius);
     padding: 4px 10px;
     font-size: 12px;
-    color: #666;
+    color: var(--my-wysiwyg-muted);
     display: flex;
     justify-content: flex-end;
 }
-.my-wysiwyg-statusbar.limit-reached { color: #dc3545; }
-.my-wysiwyg-hidden { display: none !important; }
 
-/* Popups (Emoji & Tooltips) */
+.my-wysiwyg-statusbar.limit-reached {
+    color: var(--my-wysiwyg-danger);
+}
 
-/* Updated Emoji Picker Container */
+.my-wysiwyg-hidden {
+    display: none !important;
+}
+
+/* Emoji Picker Container */
 .my-wysiwyg-emoji-picker {
     display: none;
     position: absolute;
-    width: 280px; /* Expanded width for grid layout */
-    max-height: 320px; /* Restrict height for scrolling */
-    overflow-y: auto; /* Enable vertical scroll */
+    width: 280px;
+    max-height: 320px;
+    overflow-y: auto;
+    box-sizing: border-box;
     background: var(--my-wysiwyg-bg);
     border: 1px solid var(--my-wysiwyg-border);
     border-radius: var(--my-wysiwyg-radius);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    box-shadow: var(--my-wysiwyg-shadow);
     padding: 10px;
     z-index: 1000;
 }
 
-/* Toggle visibility via block instead of flex for proper flow */
-.my-wysiwyg-emoji-picker.show { 
-    display: block; 
+.my-wysiwyg-emoji-picker.show {
+    display: block;
 }
 
-/* Emoji Category Section */
 .my-wysiwyg-emoji-category {
     margin-bottom: 15px;
 }
@@ -188,15 +271,15 @@
 .my-wysiwyg-emoji-title {
     font-size: 12px;
     font-weight: bold;
-    color: #666;
+    color: var(--my-wysiwyg-muted);
     margin-bottom: 8px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     position: sticky;
-    top: -10px; /* Offset to keep title flush at the top while scrolling */
-    background: var(--my-wysiwyg-bg); /* Match container background to hide items scrolling behind */
+    top: -10px;
+    background: var(--my-wysiwyg-bg);
     padding: 5px 0;
-    z-index: 1; 
+    z-index: 1;
 }
 
 /* Emoji Grid Layout */
@@ -206,40 +289,62 @@
     gap: 4px;
 }
 
-/* Individual Emoji Button */
-.my-wysiwyg-emoji-btn { 
-    background: transparent; 
-    border: none; 
-    font-size: 18px; /* Optimized size for dense grid */
-    cursor: pointer; 
-    padding: 4px; 
-    border-radius: var(--my-wysiwyg-radius); 
+.my-wysiwyg-emoji-btn {
+    background: transparent;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: var(--my-wysiwyg-radius);
     transition: background-color 0.2s;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-.my-wysiwyg-emoji-btn:hover { 
-    background: var(--my-wysiwyg-btn-hover); 
+.my-wysiwyg-emoji-btn:hover {
+    background: var(--my-wysiwyg-btn-hover);
 }
 
 /* Link Tooltip */
 .my-wysiwyg-link-tooltip {
-    position: absolute; display: none; background: #212529; color: #fff;
-    padding: 6px 12px; border-radius: 4px; font-size: 13px; z-index: 1001;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2); gap: 12px; align-items: center;
+    position: absolute;
+    display: none;
+    background: var(--my-wysiwyg-tooltip-bg);
+    color: var(--my-wysiwyg-tooltip-text);
+    padding: 6px 12px;
+    border: 1px solid var(--my-wysiwyg-border);
+    border-radius: 4px;
+    font-size: 13px;
+    z-index: 1001;
+    box-shadow: var(--my-wysiwyg-shadow);
+    gap: 12px;
+    align-items: center;
 }
-.my-wysiwyg-link-tooltip.show { display: flex; }
-.my-wysiwyg-link-tooltip span { cursor: pointer; color: #adb5bd; transition: color 0.2s; }
-.my-wysiwyg-link-tooltip span:hover { color: #fff; }
-.my-wysiwyg-link-tooltip span.remove-link:hover { color: #ff6b6b; }
 
-/* --- Custom Placeholder --- */
+.my-wysiwyg-link-tooltip.show {
+    display: flex;
+}
+
+.my-wysiwyg-link-tooltip span {
+    cursor: pointer;
+    color: var(--my-wysiwyg-tooltip-muted);
+    transition: color 0.2s;
+}
+
+.my-wysiwyg-link-tooltip span:hover {
+    color: var(--my-wysiwyg-tooltip-text);
+}
+
+.my-wysiwyg-link-tooltip span.remove-link:hover {
+    color: var(--my-wysiwyg-danger);
+}
+
+/* Custom Placeholder */
 .my-wysiwyg-editor[data-empty="true"]::before {
     content: attr(data-placeholder);
-    color: #6c757d; /* Bootstrap-like muted color */
-    pointer-events: none; /* Allows clicking through the text */
-    position: absolute; /* Keeps it in place regardless of line-height issues */
+    color: var(--my-wysiwyg-placeholder);
+    pointer-events: none;
+    position: absolute;
     font-style: italic;
 }
