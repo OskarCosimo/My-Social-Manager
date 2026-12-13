@@ -1,5 +1,4 @@
-<?php
-// cron/channel_worker.php
+<?php // cron/channel_worker.php
 
 if (!defined('BASE_PATH')) {
     define('BASE_PATH', dirname(__DIR__) . '/');
@@ -10,6 +9,7 @@ require_once BASE_PATH . 'app/Core/Database.php';
 require_once BASE_PATH . 'app/Models/ChannelAutomation.php';
 require_once BASE_PATH . 'app/Models/UsageManager.php';
 require_once BASE_PATH . 'app/Services/AiContentService.php';
+require_once BASE_PATH . 'app/Services/ChannelSourceService.php';
 
 // Allow execution either via CLI or via internal PHP cron runner
 if (php_sapi_name() !== 'cli' && !defined('INTERNAL_CRON_EXEC')) {
@@ -177,7 +177,12 @@ if (!function_exists('parseYoutubeRssItems')) {
                 $link = 'https://www.youtube.com/watch?v=' . $remoteId;
             }
 
-            // Prefer <published> over <updated> so metadata edits do not re-trigger old videos
+            $desc = '';
+            $mediaGroup = $entry->children('media', true)->group ?? null;
+            if ($mediaGroup && isset($mediaGroup->description)) {
+                $desc = trim((string)$mediaGroup->description);
+            }
+
             $pubRaw = trim((string)($entry->published ?? ($entry->updated ?? '')));
             $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
 
@@ -185,6 +190,7 @@ if (!function_exists('parseYoutubeRssItems')) {
                 $rssItems[] = [
                     'remote_id'    => $remoteId,
                     'title'        => $title,
+                    'description'  => $desc,
                     'link'         => $link,
                     'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                 ];
@@ -227,7 +233,6 @@ if (!function_exists('fetchSafeYoutubeFeed')) {
  */
 if (!function_exists('fetchYoutubeVideosDirect')) {
     function fetchYoutubeVideosDirect(string $channelIdentifier, string $sourceTitle = '', ?string $playlistId = null, string $contentType = 'all'): array {
-        // If specific playlist is requested, fetch directly from playlist URL
         if (!empty($playlistId)) {
             $url = "https://www.youtube.com/playlist?list=" . urlencode($playlistId);
         } else {
@@ -243,7 +248,6 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
                 ? "https://www.youtube.com/channel/{$target}"
                 : (str_starts_with($target, '@') ? "https://www.youtube.com/{$target}" : "https://www.youtube.com/@" . ltrim($target, '/'));
 
-            // Target dedicated channel tab when filtering by Shorts or Long Videos
             if ($contentType === 'shorts') {
                 $url = $baseUrl . '/shorts';
             } elseif ($contentType === 'videos') {
@@ -303,7 +307,6 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
                 : "https://www.youtube.com/watch?v={$vId}";
             $title = "YouTube Video";
 
-            // Get exact video title via official public oEmbed
             $oembedUrl = "https://www.youtube.com/oembed?url=" . urlencode("https://www.youtube.com/watch?v={$vId}") . "&format=json";
             $chOe = curl_init($oembedUrl);
             curl_setopt($chOe, CURLOPT_RETURNTRANSFER, true);
@@ -321,6 +324,7 @@ if (!function_exists('fetchYoutubeVideosDirect')) {
             $items[] = [
                 'remote_id'    => $vId,
                 'title'        => trim($title),
+                'description'  => '',
                 'link'         => $videoUrl,
                 'published_at' => null
             ];
@@ -413,6 +417,7 @@ if (!function_exists('fetchYoutubeApiPlaylistItems')) {
         foreach ($apiData['items'] as $item) {
             $vId = $item['snippet']['resourceId']['videoId'] ?? '';
             $title = $item['snippet']['title'] ?? '';
+            $desc = $item['snippet']['description'] ?? '';
             $pubRaw = trim((string)($item['snippet']['publishedAt'] ?? ''));
             $pubTs = !empty($pubRaw) ? strtotime($pubRaw) : false;
 
@@ -420,6 +425,7 @@ if (!function_exists('fetchYoutubeApiPlaylistItems')) {
                 $apiItems[] = [
                     'remote_id'    => $vId,
                     'title'        => trim($title),
+                    'description'  => trim($desc),
                     'link'         => "https://www.youtube.com/watch?v={$vId}",
                     'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                 ];
@@ -431,7 +437,7 @@ if (!function_exists('fetchYoutubeApiPlaylistItems')) {
 }
 
 /**
- * Master Hybrid Fetcher for YouTube (Tier 1: RSS -> Tier 2: OAuth API -> Tier 3: Direct Scraper)
+ * Master Hybrid Fetcher for YouTube
  */
 if (!function_exists('fetchYoutubeHybrid')) {
     function fetchYoutubeHybrid(array $auto, PDO $db): array {
@@ -447,7 +453,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
             $channelId = $auto['source_platform_user_id'];
         }
 
-        // Auto-heal non-UC identifiers when not strictly using a playlist
         if (empty($playlistId) && !empty($channelId) && !preg_match('/^UC[a-zA-Z0-9_-]{22}$/', $channelId)) {
             $resolvedId = resolveYoutubeChannelIdWorker($channelId);
             if ($resolvedId) {
@@ -461,7 +466,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
             return [];
         }
 
-        // --- TIER 1: Official RSS Feed (Supports both channel_id and playlist_id) ---
         $httpCode = 0;
         $rssItems = [];
 
@@ -472,7 +476,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
                 $rssItems = filterYoutubeItemsByContentType(parseYoutubeRssItems($xmlData), $contentType);
             }
         } else {
-            // When filtering by Shorts or Long Videos, try YouTube's dedicated UUSH / UULF playlist RSS first
             if ($contentType !== 'all' && !empty($channelId) && str_starts_with($channelId, 'UC')) {
                 $sysPrefix = ($contentType === 'shorts') ? 'UUSH' : 'UULF';
                 $sysPlaylistId = $sysPrefix . substr($channelId, 2);
@@ -484,7 +487,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
                 }
             }
 
-            // Fallback to main channel RSS feed and filter items individually
             if (empty($rssItems) && !empty($channelId)) {
                 $feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id=" . urlencode($channelId);
                 $xmlData = fetchSafeYoutubeFeed($feedUrl, $httpCode);
@@ -500,7 +502,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
             return $rssItems;
         }
 
-        // --- TIER 2: Official Google Data API (For connected OAuth accounts) ---
         if (($auto['source_plugin_id'] ?? '') === 'youtube' && !empty($auto['source_access_token'])) {
             $tokenData = json_decode($auto['source_access_token'], true);
             $accessToken = is_array($tokenData) ? ($tokenData['token'] ?? '') : $auto['source_access_token'];
@@ -514,7 +515,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
                         $contentType
                     );
                 } else {
-                    // Try dedicated UUSH / UULF playlists via Data API v3 first when filtering
                     if ($contentType !== 'all' && !empty($channelId) && str_starts_with($channelId, 'UC')) {
                         $sysPrefix = ($contentType === 'shorts') ? 'UUSH' : 'UULF';
                         $apiItems = filterYoutubeItemsByContentType(
@@ -523,7 +523,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
                         );
                     }
 
-                    // Fallback to full channel uploads playlist (UU...) with per-item filtering
                     if (empty($apiItems) && !empty($channelId)) {
                         $apiItems = filterYoutubeItemsByContentType(
                             fetchYoutubeApiPlaylistItems('UU' . substr($channelId, 2), $accessToken),
@@ -539,7 +538,6 @@ if (!function_exists('fetchYoutubeHybrid')) {
             }
         }
 
-        // --- TIER 3: Direct Web Scraper Fallback (When RSS/API fail or yield no matching content) ---
         echo "   * [TIER 3 - FALLBACK] Official RSS returned {$httpCode} or no matching items. Falling back to direct page parsing (filter: {$contentType})...\n";
         $directItems = fetchYoutubeVideosDirect($channelId ?? '', $auto['source_title'] ?? '', $playlistId, $contentType);
         echo "   * [TIER 3 - FALLBACK] Retrieved " . count($directItems) . " videos directly.\n";
@@ -564,7 +562,6 @@ foreach ($automations as $auto) {
 
     $intervalHours = max(1, (int)($auto['post_interval_hours'] ?? 1));
 
-    // Verify elapsed interval with detailed countdown
     if (!empty($auto['last_checked'])) {
         $lastCheckedTimestamp = strtotime($auto['last_checked'] . ' UTC');
         $intervalSeconds = $intervalHours * 3600;
@@ -597,13 +594,11 @@ foreach ($automations as $auto) {
     $randomRepostEnabled = !empty($auto['random_repost_enabled']);
     $randomRepostLimit   = max(10, (int)($auto['random_repost_limit'] ?? 10));
 
-    // Determine fixed baseline cutoff for "only new items" (separate from last_checked)
     $onlyNewCutoffTs = 0;
     if ($onlyNewItems) {
         if (!empty($auto['only_new_after'])) {
             $onlyNewCutoffTs = (int)strtotime($auto['only_new_after'] . ' UTC');
         } elseif (!empty($auto['last_checked'])) {
-            // Migrate legacy automation once so future checks do not keep shifting the cutoff
             ChannelAutomation::setOnlyNewAfter((int)$auto['id'], $auto['last_checked']);
             $onlyNewCutoffTs = (int)strtotime($auto['last_checked'] . ' UTC');
         } else {
@@ -615,10 +610,47 @@ foreach ($automations as $auto) {
     }
 
     $items = [];
+    $isYoutube = ($auto['source_type'] === 'youtube_url' || ($auto['source_plugin_id'] ?? '') === 'youtube');
 
-    // 1. YouTube Source using 3-Tier Resilient Hybrid Engine
-    if ($auto['source_type'] === 'youtube_url' || ($auto['source_plugin_id'] ?? '') === 'youtube') {
+    // 1. YouTube Source
+    if ($isYoutube) {
         $items = fetchYoutubeHybrid($auto, $db);
+
+        // Apply YouTube video duration filter ONLY when Long Videos is selected
+        $ytContentType = (string)($auto['youtube_content_type'] ?? 'all');
+        if ($ytContentType === 'videos' && !empty($items)) {
+            $bounds = ChannelSourceService::resolveDurationBoundsSeconds($auto);
+            $minSec = $bounds['min_seconds'];
+            $maxSec = $bounds['max_seconds'];
+
+            if ($minSec > 0 || $maxSec > 0) {
+                $oauthToken = '';
+                if (!empty($auto['source_access_token'])) {
+                    $tData = json_decode($auto['source_access_token'], true);
+                    $oauthToken = is_array($tData) ? ($tData['token'] ?? '') : $auto['source_access_token'];
+                }
+
+                $videoIds = array_values(array_filter(array_map(fn($it) => (string)($it['remote_id'] ?? ''), $items)));
+                $durations = ChannelSourceService::fetchYoutubeVideoDurations($videoIds, $oauthToken);
+
+                $items = array_values(array_filter($items, function(array $item) use ($durations, $minSec, $maxSec) {
+                    $vId = (string)($item['remote_id'] ?? '');
+                    if ($vId === '' || !isset($durations[$vId])) {
+                        return false;
+                    }
+                    $dur = (int)$durations[$vId];
+                    if ($minSec > 0 && $dur < $minSec) {
+                        return false;
+                    }
+                    if ($maxSec > 0 && $dur > $maxSec) {
+                        return false;
+                    }
+                    return true;
+                }));
+
+                echo "   * [DURATION FILTER] Retained " . count($items) . " videos within duration bounds ({$minSec}s - {$maxSec}s).\n";
+            }
+        }
     } 
     // 2. Facebook Page Source
     elseif (($auto['source_plugin_id'] ?? '') === 'facebook') {
@@ -626,7 +658,8 @@ foreach ($automations as $auto) {
         $pageAccessToken = $tokenData['token'] ?? $auto['source_access_token'];
         $pageId = $tokenData['page_id'] ?? ($auto['source_platform_user_id'] ?? 'me');
 
-        $fbUrl = "https://graph.facebook.com/v19.0/{$pageId}/posts?fields=id,message,permalink_url,created_time&limit=15&access_token=" . urlencode($pageAccessToken);
+        $fields = urlencode('id,message,permalink_url,created_time,full_picture,attachments{media_type,type,url,media,subattachments}');
+        $fbUrl = "https://graph.facebook.com/v19.0/{$pageId}/posts?fields={$fields}&limit=25&access_token=" . urlencode($pageAccessToken);
         $ch = curl_init($fbUrl);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         $res = json_decode(curl_exec($ch), true);
@@ -637,12 +670,40 @@ foreach ($automations as $auto) {
                 $msg = trim($post['message'] ?? '');
                 $link = $post['permalink_url'] ?? '';
                 $pubTs = !empty($post['created_time']) ? strtotime((string)$post['created_time']) : false;
+
+                $hasImage = false;
+                $hasVideo = false;
+                $mediaUrls = [];
+
+                if (!empty($post['attachments']['data']) && is_array($post['attachments']['data'])) {
+                    foreach ($post['attachments']['data'] as $att) {
+                        $mediaType = strtolower((string)($att['media_type'] ?? ''));
+                        $attType   = strtolower((string)($att['type'] ?? ''));
+
+                        if ($mediaType === 'video' || str_contains($attType, 'video')) {
+                            $hasVideo = true;
+                            if (!empty($att['media']['source'])) $mediaUrls[] = (string)$att['media']['source'];
+                        } elseif ($mediaType === 'photo' || $attType === 'photo' || $attType === 'added_photos') {
+                            $hasImage = true;
+                            if (!empty($att['media']['image']['src'])) $mediaUrls[] = (string)$att['media']['image']['src'];
+                        }
+                    }
+                }
+                if (!$hasImage && !$hasVideo && !empty($post['full_picture'])) {
+                    $hasImage = true;
+                    $mediaUrls[] = (string)$post['full_picture'];
+                }
+
                 if (!empty($link)) {
                     $items[] = [
                         'remote_id'    => (string)($post['id'] ?? ''),
                         'title'        => !empty($msg) ? mb_substr($msg, 0, 100) . '...' : 'New Facebook Post',
+                        'description'  => $msg,
                         'link'         => $link,
-                        'published_at' => ($pubTs !== false) ? (int)$pubTs : null
+                        'published_at' => ($pubTs !== false) ? (int)$pubTs : null,
+                        'has_image'    => $hasImage,
+                        'has_video'    => $hasVideo,
+                        'media_urls'   => array_values(array_unique(array_filter($mediaUrls)))
                     ];
                 }
             }
@@ -655,7 +716,8 @@ foreach ($automations as $auto) {
         $igId = $tokenData['ig_id'] ?? ($auto['source_platform_user_id'] ?? '');
 
         if (!empty($igId)) {
-            $igUrl = "https://graph.facebook.com/v19.0/{$igId}/media?fields=id,caption,permalink,timestamp&limit=15&access_token=" . urlencode($igToken);
+            $fields = urlencode('id,caption,media_type,media_url,thumbnail_url,permalink,timestamp');
+            $igUrl = "https://graph.facebook.com/v19.0/{$igId}/media?fields={$fields}&limit=25&access_token=" . urlencode($igToken);
             $ch = curl_init($igUrl);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             $res = json_decode(curl_exec($ch), true);
@@ -666,12 +728,22 @@ foreach ($automations as $auto) {
                     $caption = trim($media['caption'] ?? '');
                     $link = $media['permalink'] ?? '';
                     $pubTs = !empty($media['timestamp']) ? strtotime((string)$media['timestamp']) : false;
+                    $mType = strtoupper((string)($media['media_type'] ?? ''));
+
+                    $hasImage = ($mType === 'IMAGE' || $mType === 'CAROUSEL_ALBUM');
+                    $hasVideo = ($mType === 'VIDEO');
+                    $mediaUrls = !empty($media['media_url']) ? [(string)$media['media_url']] : [];
+
                     if (!empty($link)) {
                         $items[] = [
                             'remote_id'    => (string)($media['id'] ?? ''),
                             'title'        => !empty($caption) ? mb_substr($caption, 0, 100) . '...' : 'New Instagram Post',
+                            'description'  => $caption,
                             'link'         => $link,
-                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null
+                            'published_at' => ($pubTs !== false) ? (int)$pubTs : null,
+                            'has_image'    => $hasImage,
+                            'has_video'    => $hasVideo,
+                            'media_urls'   => $mediaUrls
                         ];
                     }
                 }
@@ -706,6 +778,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)$postId,
                             'title'        => !empty($commentary) ? mb_substr($commentary, 0, 100) . '...' : 'New LinkedIn Post',
+                            'description'  => $commentary,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false && $pubTs > 0) ? $pubTs : null
                         ];
@@ -747,6 +820,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)($post['id'] ?? ''),
                             'title'        => mb_substr($summary, 0, 100),
+                            'description'  => $summary,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false && $pubTs > 0) ? (int)$pubTs : null
                         ];
@@ -789,6 +863,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)($post['id'] ?? ''),
                             'title'        => mb_substr($cleanTitle, 0, 100),
+                            'description'  => $cleanTitle,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
@@ -829,6 +904,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)($video['id'] ?? ''),
                             'title'        => mb_substr($title, 0, 100),
+                            'description'  => $title,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
@@ -863,6 +939,7 @@ foreach ($automations as $auto) {
                             $items[] = [
                                 'remote_id'    => $remoteId,
                                 'title'        => mb_substr($title, 0, 100),
+                                'description'  => $title,
                                 'link'         => $link,
                                 'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                             ];
@@ -921,6 +998,7 @@ foreach ($automations as $auto) {
                             $items[] = [
                                 'remote_id'    => $remoteId,
                                 'title'        => mb_substr($title, 0, 100),
+                                'description'  => $title,
                                 'link'         => $link,
                                 'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                             ];
@@ -954,6 +1032,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)($thread['id'] ?? ''),
                             'title'        => !empty($text) ? mb_substr($text, 0, 100) . '...' : 'New Thread',
+                            'description'  => $text,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
@@ -987,6 +1066,7 @@ foreach ($automations as $auto) {
                         $items[] = [
                             'remote_id'    => (string)($article['id'] ?? ''),
                             'title'        => mb_substr($title, 0, 100),
+                            'description'  => $title,
                             'link'         => $link,
                             'published_at' => ($pubTs !== false) ? (int)$pubTs : null
                         ];
@@ -1003,30 +1083,102 @@ foreach ($automations as $auto) {
     }
 
     // ==========================================
-    // KEYWORD & TAG FILTERING
+    // SOCIAL FILTERS: MEDIA TYPE (Images, Videos, Text)
     // ==========================================
-    if (!empty($auto['filter_keywords'])) {
-        $rawKeywords = explode(',', $auto['filter_keywords']);
-        $keywords = array_filter(array_map('trim', $rawKeywords));
+    $mediaFilter = (string)($auto['social_media_filter'] ?? 'all');
+    if ($mediaFilter !== 'all') {
+        $items = array_values(array_filter($items, function(array $item) use ($mediaFilter) {
+            $hasImage = !empty($item['has_image']);
+            $hasVideo = !empty($item['has_video']);
 
-        if (!empty($keywords)) {
-            $items = array_values(array_filter($items, function($item) use ($keywords) {
-                $titleLower = mb_strtolower($item['title'] ?? '', 'UTF-8');
-                foreach ($keywords as $kw) {
-                    $kwLower = mb_strtolower($kw, 'UTF-8');
-                    if ($kwLower !== '' && str_contains($titleLower, $kwLower)) {
-                        return true;
+            if ($mediaFilter === 'images_only' && !$hasImage) return false;
+            if ($mediaFilter === 'videos_only' && !$hasVideo) return false;
+            if ($mediaFilter === 'media_only' && !$hasImage && !$hasVideo) return false;
+            if ($mediaFilter === 'text_only' && ($hasImage || $hasVideo)) return false;
+
+            return true;
+        }));
+        echo "   * [MEDIA FILTER] Retained " . count($items) . " items matching media filter: [{$mediaFilter}].\n";
+    }
+
+    if (empty($items)) {
+        echo " - No items matched media filter criteria.\n\n";
+        ChannelAutomation::updateLastChecked($auto['id']);
+        continue;
+    }
+
+    // ==========================================
+    // HASHTAG & KEYWORD FILTERING (MATCH ANY / ALL)
+    // ==========================================
+    $matchMode = (($auto['filter_match_mode'] ?? 'any') === 'all') ? 'all' : 'any';
+
+    // Hashtags filter
+    if (!empty($auto['filter_hashtags'])) {
+        $rawTags = explode(',', (string)$auto['filter_hashtags']);
+        $targetTags = array_values(array_filter(array_map(fn($t) => mb_strtolower(ltrim(trim($t), '#'), 'UTF-8'), $rawTags)));
+
+        if (!empty($targetTags)) {
+            $items = array_values(array_filter($items, function(array $item) use ($targetTags, $matchMode) {
+                $text = (string)($item['description'] ?? ($item['title'] ?? ''));
+                $itemTags = [];
+                if (preg_match_all('/#([\p{L}\p{N}_\-]+)/u', $text, $matches)) {
+                    foreach ($matches[1] as $t) {
+                        $clean = mb_strtolower(trim($t), 'UTF-8');
+                        if ($clean !== '') $itemTags[$clean] = true;
                     }
+                }
+
+                if ($matchMode === 'all') {
+                    foreach ($targetTags as $req) {
+                        if (!isset($itemTags[$req])) return false;
+                    }
+                    return true;
+                }
+
+                foreach ($targetTags as $req) {
+                    if (isset($itemTags[$req])) return true;
                 }
                 return false;
             }));
 
-            echo "   * [FILTER] Retained " . count($items) . " items matching keyword/tag filter: [{$auto['filter_keywords']}].\n";
+            echo "   * [HASHTAG FILTER] Retained " . count($items) . " items matching hashtags: [{$auto['filter_hashtags']}].\n";
         }
     }
 
     if (empty($items)) {
-        echo " - No items matched filtering criteria.\n\n";
+        echo " - No items matched hashtag filter criteria.\n\n";
+        ChannelAutomation::updateLastChecked($auto['id']);
+        continue;
+    }
+
+    // Keywords filter
+    if (!empty($auto['filter_keywords'])) {
+        $rawKeywords = explode(',', $auto['filter_keywords']);
+        $keywords = array_values(array_filter(array_map(fn($k) => mb_strtolower(trim($k), 'UTF-8'), $rawKeywords)));
+
+        if (!empty($keywords)) {
+            $items = array_values(array_filter($items, function($item) use ($keywords, $matchMode) {
+                $haystack = mb_strtolower(trim(($item['title'] ?? '') . ' ' . ($item['description'] ?? '')), 'UTF-8');
+
+                if ($matchMode === 'all') {
+                    foreach ($keywords as $kw) {
+                        if ($kw !== '' && !str_contains($haystack, $kw)) return false;
+                    }
+                    return true;
+                }
+
+                foreach ($keywords as $kw) {
+                    if ($kw !== '' && str_contains($haystack, $kw)) return true;
+                }
+                return false;
+            }));
+
+            echo "   * [KEYWORD FILTER] Retained " . count($items) . " items matching keyword/tag filter: [{$auto['filter_keywords']}].\n";
+        }
+    }
+
+    if (empty($items)) {
+        echo " - No items matched keyword filtering criteria.\n\n";
         ChannelAutomation::updateLastChecked($auto['id']);
         continue;
     }
@@ -1037,7 +1189,6 @@ foreach ($automations as $auto) {
     if ($onlyNewItems && $onlyNewCutoffTs > 0) {
         $items = array_values(array_filter($items, function($item) use ($onlyNewCutoffTs) {
             $itemPubDate = $item['published_at'] ?? null;
-            // Require a valid publication timestamp strictly newer than the fixed cutoff
             if (empty($itemPubDate) || (int)$itemPubDate <= $onlyNewCutoffTs) {
                 return false;
             }
@@ -1104,7 +1255,6 @@ foreach ($automations as $auto) {
         // Pre-filter eligible target accounts before invoking AI generation
         $eligibleAccounts = [];
         foreach ($targetAccounts as $accountId) {
-            // Never re-target the exact same account as the source
             if (!empty($auto['source_account_id']) && (int)$accountId === (int)$auto['source_account_id']) {
                 continue;
             }
@@ -1135,7 +1285,6 @@ foreach ($automations as $auto) {
                 }
             }
 
-            // Check for duplicate post by link
             if (!$randomRepostEnabled) {
                 $checkStmt = $db->prepare("SELECT id FROM posts WHERE social_account_id = ? AND (source_link = ? OR content LIKE ?)");
                 $checkStmt->execute([$accountId, $item['link'], "%" . $item['link'] . "%"]);
@@ -1151,7 +1300,6 @@ foreach ($automations as $auto) {
             continue;
         }
 
-        // Generate post content (AI caption or default title + link)
         if ($aiEnabled) {
             if (!UsageManager::canGenerateAi((int)$auto['user_id'])) {
                 echo " - Skipped AI generation: User ID {$auto['user_id']} has insufficient AI credits.\n";
@@ -1161,7 +1309,7 @@ foreach ($automations as $auto) {
             $aiRes = AiContentService::generateCaption([
                 'user_prompt'       => $aiPrompt,
                 'item_title'        => $item['title'],
-                'item_description'  => '',
+                'item_description'  => $item['description'] ?? '',
                 'item_link'         => $item['link'],
                 'detail_level'      => $aiDetailLevel,
                 'max_tokens'        => $aiMaxTokens,
@@ -1182,19 +1330,24 @@ foreach ($automations as $auto) {
             $postContent = $item['title'] . "\n\n" . $item['link'];
         }
 
-        $scheduledDate = date('Y-m-d H:i:s', $currentPublishTime);
-        $dbSourceLink  = mb_substr($item['link'], 0, 255);
+        $scheduledDate   = date('Y-m-d H:i:s', $currentPublishTime);
+        $dbSourceLink    = mb_substr($item['link'], 0, 255);
+        $itemMediaUrls   = !empty($item['media_urls']) && is_array($item['media_urls']) ? array_values(array_filter($item['media_urls'])) : [];
+        $mediaUrlPrimary = !empty($itemMediaUrls[0]) ? mb_substr($itemMediaUrls[0], 0, 255) : null;
+        $mediaUrlsJson   = !empty($itemMediaUrls) ? json_encode($itemMediaUrls) : null;
 
         foreach ($eligibleAccounts as $accountId) {
             try {
                 $insertStmt = $db->prepare("
-                    INSERT INTO posts (user_id, social_account_id, content, status, scheduled_for, scheduled_at, source_link, is_rss, is_channel_automation) 
-                    VALUES (?, ?, ?, 'scheduled', ?, ?, ?, 0, 1)
+                    INSERT INTO posts (user_id, social_account_id, content, media_url, media_urls, status, scheduled_for, scheduled_at, source_link, is_rss, is_channel_automation) 
+                    VALUES (?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, 0, 1)
                 ");
                 $insertStmt->execute([
                     $auto['user_id'],
                     $accountId,
                     $postContent,
+                    $mediaUrlPrimary,
+                    $mediaUrlsJson,
                     $scheduledDate,
                     $scheduledDate,
                     $dbSourceLink
@@ -1224,7 +1377,6 @@ foreach ($automations as $auto) {
     ChannelAutomation::updateLastChecked($auto['id']);
     echo " - Feed ID {$auto['id']} successfully checked and updated.\n\n";
 
-    // Anti-burst pacing between different channels (0.5s pause)
     usleep(500000);
 }
 
