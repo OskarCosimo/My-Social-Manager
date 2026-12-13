@@ -140,145 +140,9 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                 <select name="source_mode" id="source_mode" class="form-select form-select-lg shadow-sm">
                                     <option value="prompt_only"><?= __('ai_source_prompt_only') ?? 'Prompt Only (Generate original posts from general instructions)' ?></option>
                                     <option value="links_list"><?= __('ai_source_links_list') ?? 'Custom Links & Topics List (With dedicated per-item AI instructions)' ?></option>
-                                    <option value="channel_source"><?= __('ai_source_channel') ?? 'Channel / Page Source (YouTube with video duration filter, Facebook & Instagram with tags/media filters)' ?></option>
                                 </select>
                                 <div class="form-text text-body-secondary small mt-1">
-                                    <?= __('ai_source_mode_hint_full') ?? 'Choose how the AI sources content: write from instructions, iterate through curated links/topics, or pull from YouTube, Facebook or Instagram with duration and hashtag filters.' ?>
-                                </div>
-                            </div>
-
-                            <!-- CHANNEL & SOCIAL SOURCE BUILDER BOX -->
-                            <div id="channel_source_box" class="p-3 bg-body-tertiary rounded border mb-4 d-none">
-                                <h6 class="fw-bold text-body mb-3 d-flex align-items-center gap-2">
-                                    <i class="bi bi-broadcast-pin text-primary fs-5"></i>
-                                    <span><?= __('ai_channel_source_title') ?? 'Channel & Social Feed Source' ?></span>
-                                </h6>
-
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-5">
-                                        <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('source_type') ?? 'Source Type' ?></label>
-                                        <select name="channel_source_type" id="channel_source_type" class="form-select shadow-sm">
-                                            <option value="youtube_url"><?= __('public_youtube_channel') ?? 'Public YouTube Channel (URL or Handle)' ?></option>
-                                            <option value="connected_account"><?= __('connected_account') ?? 'Connected Account (YouTube, Facebook, Instagram)' ?></option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-7" id="ch_yt_url_wrapper">
-                                        <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('youtube_channel_url') ?? 'YouTube Channel URL or @Handle' ?></label>
-                                        <input type="text" name="youtube_url" id="youtube_url" class="form-control shadow-sm" placeholder="https://www.youtube.com/@Channel or Channel ID">
-                                    </div>
-                                    <div class="col-md-7 d-none" id="ch_account_wrapper">
-                                        <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('select_source_account') ?? 'Select Connected Source Account' ?></label>
-                                        <select name="source_account_id" id="source_account_id" class="form-select shadow-sm">
-                                            <option value="" data-plugin=""><?= __('select_an_account') ?? '-- Select account --' ?></option>
-                                            <?php foreach ($sourceAccounts as $sAcc): ?>
-                                                <option value="<?= (int)$sAcc['id'] ?>" data-plugin="<?= htmlspecialchars($sAcc['plugin_id'] ?? '') ?>">
-                                                    <?= htmlspecialchars($sAcc['platform_name'] ?? '') ?> (<?= htmlspecialchars(ucfirst(str_replace('_', ' ', $sAcc['plugin_id'] ?? ''))) ?>)
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <!-- YOUTUBE FILTERS (Content Type, Duration Presets / Custom, Playlist) -->
-                                <div id="yt_filters_section" class="p-3 border rounded bg-body mb-3">
-                                    <div class="d-flex align-items-center gap-2 mb-2">
-                                        <i class="bi bi-youtube text-danger fs-5"></i>
-                                        <strong class="text-body"><?= __('youtube_filters_title') ?? 'YouTube Content & Duration Filters' ?></strong>
-                                    </div>
-
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('youtube_content_type_label') ?? 'Video Format' ?></label>
-                                            <select name="youtube_content_type" id="youtube_content_type" class="form-select shadow-sm">
-                                                <option value="all"><?= __('youtube_content_all') ?? 'All Videos (Long Videos & Shorts)' ?></option>
-                                                <option value="videos" selected><?= __('youtube_content_videos_only') ?? 'Long Videos Only (Enables duration filters)' ?></option>
-                                                <option value="shorts"><?= __('youtube_content_shorts_only') ?? 'YouTube Shorts Only (≤60s)' ?></option>
-                                            </select>
-                                            <small class="text-body-secondary"><?= __('youtube_shorts_no_duration_hint') ?? 'Duration filtering applies to long videos; Shorts are already limited to short vertical format.' ?></small>
-                                        </div>
-
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('youtube_playlist_filter') ?? 'Playlist (Optional)' ?></label>
-                                            <input type="text" name="filter_playlist_id" id="filter_playlist_id" class="form-control shadow-sm" placeholder="https://www.youtube.com/playlist?list=PL... or PL ID">
-                                        </div>
-
-                                        <!-- Video Duration Filter Block (visible when Long Videos is selected) -->
-                                        <div class="col-12" id="yt_duration_box">
-                                            <div class="p-3 border rounded bg-body-tertiary">
-                                                <label class="form-label small fw-bold text-body text-uppercase d-flex align-items-center gap-1 mb-2">
-                                                    <i class="bi bi-stopwatch text-primary"></i> <?= __('yt_video_duration_filter') ?? 'Video Duration Filter' ?>
-                                                </label>
-                                                <div class="row g-2 align-items-center">
-                                                    <div class="col-md-6">
-                                                        <select name="yt_duration_preset" id="yt_duration_preset" class="form-select shadow-sm">
-                                                            <option value="any" selected><?= __('yt_dur_any') ?? 'Any duration (no limit)' ?></option>
-                                                            <option value="up_to_3"><?= __('yt_dur_up_to_3') ?? 'Up to 3 minutes' ?></option>
-                                                            <option value="3_to_5"><?= __('yt_dur_3_to_5') ?? 'From 3 to 5 minutes' ?></option>
-                                                            <option value="5_to_30"><?= __('yt_dur_5_to_30') ?? 'From 5 to 30 minutes' ?></option>
-                                                            <option value="30_to_120"><?= __('yt_dur_30_to_120') ?? 'From 30 minutes to 2 hours' ?></option>
-                                                            <option value="over_120"><?= __('yt_dur_over_120') ?? 'Over 2 hours' ?></option>
-                                                            <option value="custom"><?= __('yt_dur_custom') ?? 'Custom minutes range...' ?></option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-md-6 d-none" id="yt_custom_minutes_wrapper">
-                                                        <div class="input-group shadow-sm">
-                                                            <span class="input-group-text small fw-bold">Min min.</span>
-                                                            <input type="number" name="yt_min_minutes" id="yt_min_minutes" class="form-control" value="0" min="0" max="600" placeholder="0">
-                                                            <span class="input-group-text small fw-bold">Max min.</span>
-                                                            <input type="number" name="yt_max_minutes" id="yt_max_minutes" class="form-control" value="0" min="0" max="600" placeholder="0 = no cap">
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- FACEBOOK & INSTAGRAM FILTERS (Hashtags, Keywords, Media Type) -->
-                                <div id="social_filters_section" class="p-3 border rounded bg-body mb-2 d-none">
-                                    <div class="d-flex align-items-center gap-2 mb-2">
-                                        <i class="bi bi-funnel text-primary fs-5"></i>
-                                        <strong class="text-body"><?= __('social_filters_title') ?? 'Social Post Filters (Facebook & Instagram)' ?></strong>
-                                    </div>
-
-                                    <div class="row g-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('media_type_filter') ?? 'Post Media Type' ?></label>
-                                            <select name="social_media_filter" id="social_media_filter" class="form-select shadow-sm">
-                                                <option value="all" selected><?= __('media_filter_all') ?? 'All Posts (Media and Text)' ?></option>
-                                                <option value="images_only"><?= __('media_filter_images_only') ?? 'Images Only' ?></option>
-                                                <option value="videos_only"><?= __('media_filter_videos_only') ?? 'Videos Only' ?></option>
-                                                <option value="media_only"><?= __('media_filter_media_only') ?? 'Images or Videos (Exclude text-only)' ?></option>
-                                                <option value="text_only"><?= __('media_filter_text_only') ?? 'Text Only (Exclude media)' ?></option>
-                                            </select>
-                                        </div>
-
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('filter_hashtags_label') ?? 'Filter by Hashtags' ?></label>
-                                            <input type="text" name="filter_hashtags" id="filter_hashtags" class="form-control shadow-sm" placeholder="#tech, #news, #update">
-                                            <small class="text-body-secondary"><?= __('comma_separated_hint') ?? 'Comma-separated tags' ?></small>
-                                        </div>
-
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('filter_keywords_label') ?? 'Filter by Words' ?></label>
-                                            <input type="text" name="filter_keywords" id="filter_keywords" class="form-control shadow-sm" placeholder="podcast, offer, discount">
-                                            <small class="text-body-secondary"><?= __('comma_separated_hint') ?? 'Comma-separated words' ?></small>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <div class="d-flex align-items-center gap-3">
-                                                <span class="small fw-bold text-body-secondary text-uppercase"><?= __('filter_match_mode_label') ?? 'Match Mode:' ?></span>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input" type="radio" name="filter_match_mode" id="match_any" value="any" checked>
-                                                    <label class="form-check-label small fw-semibold" for="match_any"><?= __('match_any_tag_keyword') ?? 'Match ANY of the tags/keywords' ?></label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input" type="radio" name="filter_match_mode" id="match_all" value="all">
-                                                    <label class="form-check-label small fw-semibold" for="match_all"><?= __('match_all_tags_keywords') ?? 'Match ALL specified tags/keywords' ?></label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <?= __('ai_source_mode_hint_no_rss') ?? 'Choose whether to generate posts from a single general prompt, or provide a curated list of URLs/topics where each item has its own specific instruction.' ?>
                                 </div>
                             </div>
 
@@ -300,6 +164,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                 </div>
 
                                 <div id="topic-rows-container" class="d-flex flex-column gap-2">
+                                    <!-- Initial Row -->
                                     <div class="topic-item-row shadow-sm">
                                         <div class="row g-2 align-items-start">
                                             <div class="col-md-5">
@@ -324,9 +189,9 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                 </div>
                             </div>
 
-                            <!-- Options for Links / Channel List -->
+                            <!-- Options for Links / Topics List -->
                             <div id="external_source_options" class="row g-3 mb-4 d-none">
-                                <div class="col-md-4" id="links_distribution_wrapper">
+                                <div class="col-md-4">
                                     <label class="form-label fw-bold text-body small text-uppercase">
                                         <?= __('ai_links_distribution_mode') ?? 'Posts Allocation Mode' ?>
                                     </label>
@@ -643,11 +508,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                         if ($camp['status'] === 'paused')    $statusClass = 'bg-warning text-dark';
                                         if ($camp['status'] === 'completed') $statusClass = 'bg-info text-dark';
                                         $isUnique = !empty($campSettings['unique_posts']);
-                                        $sourceMode = (string)($campSettings['source_mode'] ?? 'prompt_only');
-                                        if (!in_array($sourceMode, ['prompt_only', 'links_list', 'channel_source'], true)) {
-                                            $sourceMode = 'prompt_only';
-                                        }
-
+                                        $sourceMode = ($campSettings['source_mode'] ?? 'prompt_only') === 'links_list' ? 'links_list' : 'prompt_only';
                                         $linksDistMode = ($campSettings['links_distribution_mode'] ?? 'total_campaign') === 'per_item' ? 'per_item' : 'total_campaign';
                                         $detailLevel = $campSettings['ai_detail_level'] ?? 'medium';
                                         $maxTokens = (int)($campSettings['ai_max_tokens'] ?? 350);
@@ -692,19 +553,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                             'include_source_link'     => isset($campSettings['include_source_link']) ? (int)$campSettings['include_source_link'] : 1,
                                             'ai_detail_level'         => $detailLevel,
                                             'ai_max_tokens'           => $maxTokens,
-                                            'ai_max_chars'            => $maxChars,
-                                            'channel_source_type'     => $campSettings['channel_source_type'] ?? 'youtube_url',
-                                            'source_account_id'       => (int)($campSettings['source_account_id'] ?? 0),
-                                            'youtube_url'             => $campSettings['youtube_url'] ?? '',
-                                            'youtube_content_type'    => $campSettings['youtube_content_type'] ?? 'all',
-                                            'yt_duration_preset'      => $campSettings['yt_duration_preset'] ?? 'any',
-                                            'yt_min_minutes'          => (int)($campSettings['yt_min_minutes'] ?? 0),
-                                            'yt_max_minutes'          => (int)($campSettings['yt_max_minutes'] ?? 0),
-                                            'filter_playlist_id'      => $campSettings['filter_playlist_id'] ?? '',
-                                            'social_media_filter'     => $campSettings['social_media_filter'] ?? 'all',
-                                            'filter_hashtags'         => $campSettings['filter_hashtags'] ?? '',
-                                            'filter_keywords'         => $campSettings['filter_keywords'] ?? '',
-                                            'filter_match_mode'       => $campSettings['filter_match_mode'] ?? 'any'
+                                            'ai_max_chars'            => $maxChars
                                         ];
                                     ?>
                                     <tr>
@@ -717,14 +566,6 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                                                 <?php if ($sourceMode === 'links_list'): ?>
                                                     <span class="badge bg-info text-dark" style="font-size: 0.7em;">
                                                         <i class="bi bi-list-ul"></i> Links/Topics (<?= count($normalizedItems) ?> • <?= $linksDistMode === 'per_item' ? 'Per Item' : 'Total' ?>)
-                                                    </span>
-                                                <?php elseif ($sourceMode === 'channel_source'): ?>
-                                                    <?php $srcPlg = $campSettings['source_plugin_id'] ?? (($campSettings['channel_source_type'] ?? '') === 'youtube_url' ? 'youtube' : 'social'); ?>
-                                                    <span class="badge bg-primary text-white" style="font-size: 0.7em;">
-                                                        <i class="bi bi-broadcast"></i> <?= htmlspecialchars(ucfirst($srcPlg)) ?>
-                                                        <?php if ($srcPlg === 'youtube'): ?>
-                                                            (<?= htmlspecialchars($campSettings['youtube_content_type'] ?? 'all') ?><?= !empty($campSettings['yt_duration_preset']) && $campSettings['yt_duration_preset'] !== 'any' ? ' • ' . htmlspecialchars($campSettings['yt_duration_preset']) : '' ?>)
-                                                        <?php endif; ?>
                                                     </span>
                                                 <?php endif; ?>
                                                 <span class="badge bg-body-secondary text-body border" style="font-size: 0.7em;">
@@ -966,114 +807,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                         <select name="source_mode" id="edit_source_mode" class="form-select">
                             <option value="prompt_only"><?= __('ai_source_prompt_only') ?? 'Prompt Only' ?></option>
                             <option value="links_list"><?= __('ai_source_links_list') ?? 'Custom Links & Topics List + AI' ?></option>
-                            <option value="channel_source"><?= __('ai_source_channel') ?? 'Channel / Page Source (YouTube, Facebook, Instagram)' ?></option>
                         </select>
-                    </div>
-
-                    <!-- Channel Source Edit Box -->
-                    <div id="edit_channel_source_box" class="p-3 bg-body-tertiary rounded border mb-3 d-none">
-                        <div class="row g-2 mb-3">
-                            <div class="col-md-5">
-                                <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('source_type') ?? 'Source Type' ?></label>
-                                <select name="channel_source_type" id="edit_channel_source_type" class="form-select form-select-sm">
-                                    <option value="youtube_url"><?= __('public_youtube_channel') ?? 'Public YouTube Channel' ?></option>
-                                    <option value="connected_account"><?= __('connected_account') ?? 'Connected Account' ?></option>
-                                </select>
-                            </div>
-                            <div class="col-md-7" id="edit_ch_yt_url_wrapper">
-                                <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('youtube_channel_url') ?? 'YouTube URL or @Handle' ?></label>
-                                <input type="text" name="youtube_url" id="edit_youtube_url" class="form-control form-control-sm">
-                            </div>
-                            <div class="col-md-7 d-none" id="edit_ch_account_wrapper">
-                                <label class="form-label small fw-bold text-body-secondary text-uppercase"><?= __('select_source_account') ?? 'Source Account' ?></label>
-                                <select name="source_account_id" id="edit_source_account_id" class="form-select form-select-sm">
-                                    <option value="" data-plugin=""><?= __('select_an_account') ?? '-- Select --' ?></option>
-                                    <?php foreach ($sourceAccounts as $sAcc): ?>
-                                        <option value="<?= (int)$sAcc['id'] ?>" data-plugin="<?= htmlspecialchars($sAcc['plugin_id'] ?? '') ?>">
-                                            <?= htmlspecialchars($sAcc['platform_name'] ?? '') ?> (<?= htmlspecialchars(ucfirst(str_replace('_', ' ', $sAcc['plugin_id'] ?? ''))) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-
-                        <!-- YouTube Filters Edit -->
-                        <div id="edit_yt_filters_section" class="p-2 border rounded bg-body mb-2">
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('youtube_content_type_label') ?? 'Video Format' ?></label>
-                                    <select name="youtube_content_type" id="edit_youtube_content_type" class="form-select form-select-sm">
-                                        <option value="all"><?= __('youtube_content_all') ?? 'All Videos' ?></option>
-                                        <option value="videos"><?= __('youtube_content_videos_only') ?? 'Long Videos Only' ?></option>
-                                        <option value="shorts"><?= __('youtube_content_shorts_only') ?? 'Shorts Only' ?></option>
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('youtube_playlist_filter') ?? 'Playlist (Optional)' ?></label>
-                                    <input type="text" name="filter_playlist_id" id="edit_filter_playlist_id" class="form-control form-control-sm">
-                                </div>
-                                <div class="col-12" id="edit_yt_duration_box">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('yt_video_duration_filter') ?? 'Duration' ?></label>
-                                    <div class="row g-2">
-                                        <div class="col-md-6">
-                                            <select name="yt_duration_preset" id="edit_yt_duration_preset" class="form-select form-select-sm">
-                                                <option value="any"><?= __('yt_dur_any') ?? 'Any duration' ?></option>
-                                                <option value="up_to_3"><?= __('yt_dur_up_to_3') ?? 'Up to 3 minutes' ?></option>
-                                                <option value="3_to_5"><?= __('yt_dur_3_to_5') ?? 'From 3 to 5 minutes' ?></option>
-                                                <option value="5_to_30"><?= __('yt_dur_5_to_30') ?? 'From 5 to 30 minutes' ?></option>
-                                                <option value="30_to_120"><?= __('yt_dur_30_to_120') ?? 'From 30 minutes to 2 hours' ?></option>
-                                                <option value="over_120"><?= __('yt_dur_over_120') ?? 'Over 2 hours' ?></option>
-                                                <option value="custom"><?= __('yt_dur_custom') ?? 'Custom range...' ?></option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6 d-none" id="edit_yt_custom_minutes_wrapper">
-                                            <div class="input-group input-group-sm">
-                                                <span class="input-group-text">Min</span>
-                                                <input type="number" name="yt_min_minutes" id="edit_yt_min_minutes" class="form-control" min="0">
-                                                <span class="input-group-text">Max</span>
-                                                <input type="number" name="yt_max_minutes" id="edit_yt_max_minutes" class="form-control" min="0">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Social Filters Edit -->
-                        <div id="edit_social_filters_section" class="p-2 border rounded bg-body mb-2 d-none">
-                            <div class="row g-2">
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('media_type_filter') ?? 'Media Type' ?></label>
-                                    <select name="social_media_filter" id="edit_social_media_filter" class="form-select form-select-sm">
-                                        <option value="all"><?= __('media_filter_all') ?? 'All Posts' ?></option>
-                                        <option value="images_only"><?= __('media_filter_images_only') ?? 'Images Only' ?></option>
-                                        <option value="videos_only"><?= __('media_filter_videos_only') ?? 'Videos Only' ?></option>
-                                        <option value="media_only"><?= __('media_filter_media_only') ?? 'Images or Videos' ?></option>
-                                        <option value="text_only"><?= __('media_filter_text_only') ?? 'Text Only' ?></option>
-                                    </select>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('filter_hashtags_label') ?? 'Hashtags' ?></label>
-                                    <input type="text" name="filter_hashtags" id="edit_filter_hashtags" class="form-control form-control-sm">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold text-body-secondary"><?= __('filter_keywords_label') ?? 'Words' ?></label>
-                                    <input type="text" name="filter_keywords" id="edit_filter_keywords" class="form-control form-control-sm">
-                                </div>
-                                <div class="col-12">
-                                    <div class="d-flex align-items-center gap-3">
-                                        <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="filter_match_mode" id="edit_match_any" value="any">
-                                            <label class="form-check-label small" for="edit_match_any">Match ANY</label>
-                                        </div>
-                                        <div class="form-check form-check-inline m-0">
-                                            <input class="form-check-input" type="radio" name="filter_match_mode" id="edit_match_all" value="all">
-                                            <label class="form-check-label small" for="edit_match_all">Match ALL</label>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
                     </div>
 
                     <div id="edit_links_list_box" class="p-3 bg-body-tertiary rounded border mb-3 d-none">
@@ -1087,7 +821,7 @@ $aiPacks = !empty($rawPacks) ? json_decode($rawPacks, true) : [
                     </div>
 
                     <div id="edit_external_source_options" class="row g-3 mb-3 d-none">
-                        <div class="col-md-4" id="edit_links_distribution_wrapper">
+                        <div class="col-md-4">
                             <label class="form-label fw-bold"><?= __('ai_links_distribution_mode') ?? 'Posts Allocation Mode' ?></label>
                             <select name="links_distribution_mode" id="edit_links_distribution_mode" class="form-select">
                                 <option value="total_campaign"><?= __('ai_dist_total_campaign') ?? 'Total Campaign Posts' ?></option>
@@ -1290,8 +1024,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const baseTotal = Math.max(1, parseInt(totalInput.value || '1', 10));
         const perDay    = Math.max(1, parseInt(dailyInput.value || '1', 10));
-        const mode      = sourceModeEl ? sourceModeEl.value : 'prompt_only';
-        const isLinksList = (mode === 'links_list');
+        const isLinksList = sourceModeEl && sourceModeEl.value === 'links_list';
         const isPerItem   = isLinksList && distModeEl && distModeEl.value === 'per_item';
 
         if (totalLabel) {
@@ -1325,60 +1058,15 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     /**
-     * Synchronize sub-sections for YouTube vs Facebook/Instagram within channel_source box
+     * Toggle visibility of Links/Topics builder (Create or Edit form)
      */
-    function syncChannelSourceSubtypes(typeSelectId, accSelectId, ytUrlWrapId, accWrapId, ytFiltersSecId, socFiltersSecId, ytContentTypeId, ytDurBoxId, ytPresetId, ytCustomWrapId) {
-        const typeSelect  = document.getElementById(typeSelectId);
-        const accSelect   = document.getElementById(accSelectId);
-        const ytUrlWrap   = document.getElementById(ytUrlWrapId);
-        const accWrap     = document.getElementById(accWrapId);
-        const ytSec       = document.getElementById(ytFiltersSecId);
-        const socSec      = document.getElementById(socFiltersSecId);
-        const ytContent   = document.getElementById(ytContentTypeId);
-        const ytDurBox    = document.getElementById(ytDurBoxId);
-        const ytPreset    = document.getElementById(ytPresetId);
-        const ytCustom    = document.getElementById(ytCustomWrapId);
-
-        if (!typeSelect) return;
-
-        const isYtUrl = (typeSelect.value === 'youtube_url');
-        if (ytUrlWrap) ytUrlWrap.classList.toggle('d-none', !isYtUrl);
-        if (accWrap)   accWrap.classList.toggle('d-none', isYtUrl);
-
-        let activePlugin = 'youtube';
-        if (!isYtUrl && accSelect && accSelect.selectedOptions.length > 0) {
-            activePlugin = accSelect.selectedOptions[0].getAttribute('data-plugin') || '';
-        }
-
-        const isYoutube = (isYtUrl || activePlugin === 'youtube');
-        const isSocial  = (activePlugin === 'facebook' || activePlugin === 'instagram');
-
-        if (ytSec)  ytSec.classList.toggle('d-none', !isYoutube);
-        if (socSec) socSec.classList.toggle('d-none', !isSocial);
-
-        if (ytDurBox && ytContent) {
-            const isLongVideos = (ytContent.value === 'videos');
-            ytDurBox.classList.toggle('d-none', !isLongVideos);
-        }
-
-        if (ytPreset && ytCustom) {
-            ytCustom.classList.toggle('d-none', ytPreset.value !== 'custom');
-        }
-    }
-
-    /**
-     * Toggle visibility of source mode boxes (prompt_only / links_list / channel_source)
-     */
-    function syncSourceModeUI(modeSelect, linksBox, channelBox, extOpts, distWrap, containerEl) {
+    function syncSourceModeUI(modeSelect, linksBox, extOpts, containerEl) {
         if (!modeSelect) return;
         const mode = modeSelect.value;
         const isLinksList = (mode === 'links_list');
-        const isChannel   = (mode === 'channel_source');
 
-        if (linksBox)   linksBox.classList.toggle('d-none', !isLinksList);
-        if (channelBox) channelBox.classList.toggle('d-none', !isChannel);
-        if (extOpts)    extOpts.classList.toggle('d-none', (!isLinksList && !isChannel));
-        if (distWrap)   distWrap.classList.toggle('d-none', !isLinksList);
+        linksBox.classList.toggle('d-none', !isLinksList);
+        extOpts.classList.toggle('d-none', !isLinksList);
 
         if (containerEl) {
             if (isLinksList && containerEl.children.length === 0) {
@@ -1388,40 +1076,22 @@ document.addEventListener('DOMContentLoaded', function() {
                 inp.required = isLinksList;
             });
         }
-
         updateSchedulePreview();
     }
 
-    // --- MAIN CREATE FORM WIRING ---
     const sourceModeEl = document.getElementById('source_mode');
     const linksDistModeEl = document.getElementById('links_distribution_mode');
     const linksBoxEl = document.getElementById('links_list_box');
-    const channelBoxEl = document.getElementById('channel_source_box');
     const extOptsEl = document.getElementById('external_source_options');
-    const distWrapEl = document.getElementById('links_distribution_wrapper');
     const topicRowsContainer = document.getElementById('topic-rows-container');
     const addTopicRowBtn = document.getElementById('add-topic-row-btn');
 
-    function syncMainChannelSubtypes() {
-        syncChannelSourceSubtypes(
-            'channel_source_type', 'source_account_id', 'ch_yt_url_wrapper', 'ch_account_wrapper',
-            'yt_filters_section', 'social_filters_section', 'youtube_content_type', 'yt_duration_box',
-            'yt_duration_preset', 'yt_custom_minutes_wrapper'
-        );
-    }
-
     if (sourceModeEl) {
         sourceModeEl.addEventListener('change', function() {
-            syncSourceModeUI(sourceModeEl, linksBoxEl, channelBoxEl, extOptsEl, distWrapEl, topicRowsContainer);
-            syncMainChannelSubtypes();
+            syncSourceModeUI(sourceModeEl, linksBoxEl, extOptsEl, topicRowsContainer);
         });
-        syncSourceModeUI(sourceModeEl, linksBoxEl, channelBoxEl, extOptsEl, distWrapEl, topicRowsContainer);
+        syncSourceModeUI(sourceModeEl, linksBoxEl, extOptsEl, topicRowsContainer);
     }
-
-    document.querySelectorAll('#channel_source_type, #source_account_id, #youtube_content_type, #yt_duration_preset').forEach(el => {
-        el.addEventListener('change', syncMainChannelSubtypes);
-    });
-    syncMainChannelSubtypes();
 
     if (linksDistModeEl) {
         linksDistModeEl.addEventListener('change', updateSchedulePreview);
@@ -1435,6 +1105,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // Event delegation for removing rows and updating schedule preview on item edits
     document.addEventListener('click', function(e) {
         const removeBtn = e.target.closest('.remove-topic-row-btn');
         if (removeBtn) {
@@ -1469,13 +1140,10 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // --- EDIT MODAL FORM WIRING ---
     const editSourceModeEl = document.getElementById('edit_source_mode');
     const editLinksDistModeEl = document.getElementById('edit_links_distribution_mode');
     const editLinksBoxEl = document.getElementById('edit_links_list_box');
-    const editChannelBoxEl = document.getElementById('edit_channel_source_box');
     const editExtOptsEl = document.getElementById('edit_external_source_options');
-    const editDistWrapEl = document.getElementById('edit_links_distribution_wrapper');
     const editTopicRowsContainer = document.getElementById('edit-topic-rows-container');
     const editAddTopicRowBtn = document.getElementById('edit-add-topic-row-btn');
     const editTotalPostsLabel = document.getElementById('edit_total_posts_label');
@@ -1488,25 +1156,12 @@ document.addEventListener('DOMContentLoaded', function() {
             : '<?= addslashes(__('total_posts') ?? 'Total Posts') ?>';
     }
 
-    function syncEditChannelSubtypes() {
-        syncChannelSourceSubtypes(
-            'edit_channel_source_type', 'edit_source_account_id', 'edit_ch_yt_url_wrapper', 'edit_ch_account_wrapper',
-            'edit_yt_filters_section', 'edit_social_filters_section', 'edit_youtube_content_type', 'edit_yt_duration_box',
-            'edit_yt_duration_preset', 'edit_yt_custom_minutes_wrapper'
-        );
-    }
-
     if (editSourceModeEl) {
         editSourceModeEl.addEventListener('change', function() {
-            syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editChannelBoxEl, editExtOptsEl, editDistWrapEl, editTopicRowsContainer);
-            syncEditChannelSubtypes();
+            syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editExtOptsEl, editTopicRowsContainer);
             syncEditTotalLabel();
         });
     }
-
-    document.querySelectorAll('#edit_channel_source_type, #edit_source_account_id, #edit_youtube_content_type, #edit_yt_duration_preset').forEach(el => {
-        el.addEventListener('change', syncEditChannelSubtypes);
-    });
 
     if (editLinksDistModeEl) {
         editLinksDistModeEl.addEventListener('change', syncEditTotalLabel);
@@ -1570,7 +1225,7 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_unique_posts').checked = (this.dataset.unique === '1');
 
             const config = JSON.parse(this.dataset.config || '{}');
-            const mode = config.source_mode || 'prompt_only';
+            const mode = config.source_mode === 'links_list' ? 'links_list' : 'prompt_only';
 
             if (editSourceModeEl) {
                 editSourceModeEl.value = mode;
@@ -1591,47 +1246,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     editTopicRowsContainer.appendChild(createTopicRowElement('', '', mode === 'links_list'));
                 }
             }
-
-            // Populate Channel Source filters in Edit Modal
-            if (document.getElementById('edit_channel_source_type')) {
-                document.getElementById('edit_channel_source_type').value = config.channel_source_type || 'youtube_url';
-            }
-            if (document.getElementById('edit_source_account_id')) {
-                document.getElementById('edit_source_account_id').value = config.source_account_id || '';
-            }
-            if (document.getElementById('edit_youtube_url')) {
-                document.getElementById('edit_youtube_url').value = config.youtube_url || '';
-            }
-            if (document.getElementById('edit_youtube_content_type')) {
-                document.getElementById('edit_youtube_content_type').value = config.youtube_content_type || 'all';
-            }
-            if (document.getElementById('edit_filter_playlist_id')) {
-                document.getElementById('edit_filter_playlist_id').value = config.filter_playlist_id || '';
-            }
-            if (document.getElementById('edit_yt_duration_preset')) {
-                document.getElementById('edit_yt_duration_preset').value = config.yt_duration_preset || 'any';
-            }
-            if (document.getElementById('edit_yt_min_minutes')) {
-                document.getElementById('edit_yt_min_minutes').value = config.yt_min_minutes || 0;
-            }
-            if (document.getElementById('edit_yt_max_minutes')) {
-                document.getElementById('edit_yt_max_minutes').value = config.yt_max_minutes || 0;
-            }
-            if (document.getElementById('edit_social_media_filter')) {
-                document.getElementById('edit_social_media_filter').value = config.social_media_filter || 'all';
-            }
-            if (document.getElementById('edit_filter_hashtags')) {
-                document.getElementById('edit_filter_hashtags').value = config.filter_hashtags || '';
-            }
-            if (document.getElementById('edit_filter_keywords')) {
-                document.getElementById('edit_filter_keywords').value = config.filter_keywords || '';
-            }
-            if (config.filter_match_mode === 'all') {
-                if (document.getElementById('edit_match_all')) document.getElementById('edit_match_all').checked = true;
-            } else {
-                if (document.getElementById('edit_match_any')) document.getElementById('edit_match_any').checked = true;
-            }
-
             if (document.getElementById('edit_selection_mode')) {
                 document.getElementById('edit_selection_mode').value = config.selection_mode || 'sequential';
             }
@@ -1648,8 +1262,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('edit_ai_max_chars').value = config.ai_max_chars || 0;
             }
 
-            syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editChannelBoxEl, editExtOptsEl, editDistWrapEl, editTopicRowsContainer);
-            syncEditChannelSubtypes();
+            syncSourceModeUI(editSourceModeEl, editLinksBoxEl, editExtOptsEl, editTopicRowsContainer);
             syncEditTotalLabel();
 
             // Set mailing lists checkboxes in edit modal
