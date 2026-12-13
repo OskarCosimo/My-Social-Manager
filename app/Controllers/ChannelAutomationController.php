@@ -6,7 +6,6 @@ require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/Group.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Services/AiContentService.php';
-require_once __DIR__ . '/../Services/ChannelSourceService.php';
 require_once __DIR__ . '/../Core/Database.php';
 
 class ChannelAutomationController {
@@ -93,71 +92,6 @@ class ChannelAutomationController {
     }
 
     /**
-     * Extract YouTube video duration filters (presets and custom minute range)
-     */
-    private function extractYoutubeDurationSettings(array $post, bool $isYoutube): array {
-        if (!$isYoutube) {
-            return [
-                'yt_duration_preset' => 'any',
-                'yt_min_minutes'     => 0,
-                'yt_max_minutes'     => 0
-            ];
-        }
-
-        $preset = trim((string)($post['yt_duration_preset'] ?? 'any'));
-        $allowedPresets = array_keys(ChannelSourceService::getYoutubeDurationPresets());
-        $allowedPresets[] = 'custom';
-        if (!in_array($preset, $allowedPresets, true)) {
-            $preset = 'any';
-        }
-
-        $minMinutes = max(0, (int)($post['yt_min_minutes'] ?? 0));
-        $maxMinutes = max(0, (int)($post['yt_max_minutes'] ?? 0));
-        if ($maxMinutes > 0 && $minMinutes > $maxMinutes) {
-            $tmp = $minMinutes;
-            $minMinutes = $maxMinutes;
-            $maxMinutes = $tmp;
-        }
-
-        return [
-            'yt_duration_preset' => $preset,
-            'yt_min_minutes'     => $minMinutes,
-            'yt_max_minutes'     => $maxMinutes
-        ];
-    }
-
-    /**
-     * Extract Facebook & Instagram media and hashtag filters
-     */
-    private function extractSocialFilters(array $post, bool $isSocial): array {
-        if (!$isSocial) {
-            return [
-                'social_media_filter' => 'all',
-                'filter_hashtags'     => null,
-                'filter_match_mode'   => 'any'
-            ];
-        }
-
-        $mediaFilter = trim((string)($post['social_media_filter'] ?? 'all'));
-        if (!in_array($mediaFilter, ['all', 'images_only', 'videos_only', 'media_only', 'text_only'], true)) {
-            $mediaFilter = 'all';
-        }
-
-        $hashtags = !empty($post['filter_hashtags']) ? trim((string)$post['filter_hashtags']) : null;
-
-        $matchMode = trim((string)($post['filter_match_mode'] ?? 'any'));
-        if (!in_array($matchMode, ['any', 'all'], true)) {
-            $matchMode = 'any';
-        }
-
-        return [
-            'social_media_filter' => $mediaFilter,
-            'filter_hashtags'     => $hashtags,
-            'filter_match_mode'   => $matchMode
-        ];
-    }
-
-    /**
      * Add a new channel automation
      */
     public function add(): void {
@@ -192,7 +126,7 @@ class ChannelAutomationController {
         $randomRepostLimit   = max(10, min(100, (int)($_POST['random_repost_limit'] ?? 10)));
 
         $filterKeywords      = !empty($_POST['filter_keywords']) ? trim($_POST['filter_keywords']) : null;
-        $filterPlaylistId    = !empty($_POST['filter_playlist_id']) ? ChannelSourceService::resolveYoutubePlaylistId($_POST['filter_playlist_id']) : null;
+        $filterPlaylistId    = !empty($_POST['filter_playlist_id']) ? $this->resolveYoutubePlaylistId($_POST['filter_playlist_id']) : null;
 
         $aiSettings = $this->extractAiSettings($_POST);
 
@@ -200,7 +134,6 @@ class ChannelAutomationController {
         $sourceIdentifier = null;
         $sourceTitle = '';
         $isYoutube = false;
-        $isSocial = false;
 
         if ($sourceType === 'youtube_url') {
             $rawUrl = trim($_POST['youtube_url'] ?? '');
@@ -210,7 +143,7 @@ class ChannelAutomationController {
                 exit;
             }
 
-            $channelId = ChannelSourceService::resolveYoutubeChannelId($rawUrl);
+            $channelId = $this->resolveYoutubeChannelId($rawUrl);
             if (!$channelId) {
                 $_SESSION['error'] = "Could not resolve a valid YouTube Channel ID from the provided URL. Please check the link.";
                 header('Location: /channel-automations');
@@ -239,7 +172,6 @@ class ChannelAutomationController {
             $sourceTitle = ucfirst(str_replace('_', ' ', $account['plugin_id'])) . " - " . $account['platform_name'];
             $sourceIdentifier = (string)$account['platform_user_id'];
             $isYoutube = ($account['plugin_id'] === 'youtube');
-            $isSocial  = in_array($account['plugin_id'], ['facebook', 'instagram'], true);
 
             // ANTI-LOOP: Filter out the source account from target accounts
             $targetAccounts = array_filter($targetAccounts, function($id) use ($sourceAccountId) {
@@ -254,8 +186,6 @@ class ChannelAutomationController {
         }
 
         $youtubeContentType = $this->extractYoutubeContentType($_POST, $isYoutube);
-        $durationSettings   = $this->extractYoutubeDurationSettings($_POST, $isYoutube);
-        $socialFilters      = $this->extractSocialFilters($_POST, $isSocial);
 
         ChannelAutomation::add(
             $userId,
@@ -275,13 +205,7 @@ class ChannelAutomationController {
             $aiSettings['ai_detail_level'],
             $aiSettings['ai_max_tokens'],
             $aiSettings['ai_max_chars'],
-            $youtubeContentType,
-            $durationSettings['yt_duration_preset'],
-            $durationSettings['yt_min_minutes'],
-            $durationSettings['yt_max_minutes'],
-            $socialFilters['social_media_filter'],
-            $socialFilters['filter_hashtags'],
-            $socialFilters['filter_match_mode']
+            $youtubeContentType
         );
 
         $_SESSION['success'] = "Channel automation added successfully! Anti-loop guards and filters are active.";
@@ -315,7 +239,7 @@ class ChannelAutomationController {
         $randomRepostLimit   = max(10, min(100, (int)($_POST['random_repost_limit'] ?? 10)));
 
         $filterKeywords      = !empty($_POST['filter_keywords']) ? trim($_POST['filter_keywords']) : null;
-        $filterPlaylistId    = !empty($_POST['filter_playlist_id']) ? ChannelSourceService::resolveYoutubePlaylistId($_POST['filter_playlist_id']) : null;
+        $filterPlaylistId    = !empty($_POST['filter_playlist_id']) ? $this->resolveYoutubePlaylistId($_POST['filter_playlist_id']) : null;
 
         $aiSettings = $this->extractAiSettings($_POST);
 
@@ -327,11 +251,9 @@ class ChannelAutomationController {
         }
 
         $isYoutube = ($existing['source_type'] === 'youtube_url');
-        $isSocial = false;
         if (!$isYoutube && !empty($existing['source_account_id'])) {
             $srcAccount = SocialAccount::getAccountById((int)$existing['source_account_id'], $userId);
             $isYoutube = (($srcAccount['plugin_id'] ?? '') === 'youtube');
-            $isSocial  = in_array($srcAccount['plugin_id'] ?? '', ['facebook', 'instagram'], true);
         }
 
         if (!empty($existing['source_account_id'])) {
@@ -348,8 +270,6 @@ class ChannelAutomationController {
         }
 
         $youtubeContentType = $this->extractYoutubeContentType($_POST, $isYoutube);
-        $durationSettings   = $this->extractYoutubeDurationSettings($_POST, $isYoutube);
-        $socialFilters      = $this->extractSocialFilters($_POST, $isSocial);
 
         ChannelAutomation::update(
             $id,
@@ -366,13 +286,7 @@ class ChannelAutomationController {
             $aiSettings['ai_detail_level'],
             $aiSettings['ai_max_tokens'],
             $aiSettings['ai_max_chars'],
-            $youtubeContentType,
-            $durationSettings['yt_duration_preset'],
-            $durationSettings['yt_min_minutes'],
-            $durationSettings['yt_max_minutes'],
-            $socialFilters['social_media_filter'],
-            $socialFilters['filter_hashtags'],
-            $socialFilters['filter_match_mode']
+            $youtubeContentType
         );
 
         $_SESSION['success'] = "Channel automation updated successfully.";
@@ -395,5 +309,85 @@ class ChannelAutomationController {
 
         header('Location: /channel-automations');
         exit;
+    }
+
+    /**
+     * Resolve YouTube Playlist ID from a URL or raw ID
+     */
+    private function resolveYoutubePlaylistId(string $input): ?string {
+        $input = trim($input);
+        if (empty($input)) {
+            return null;
+        }
+
+        if (preg_match('/[?&]list=([a-zA-Z0-9_-]+)/i', $input, $matches)) {
+            return $matches[1];
+        }
+
+        if (preg_match('/^[a-zA-Z0-9_-]{10,}$/', $input)) {
+            return $input;
+        }
+
+        return $input;
+    }
+
+    /**
+     * Robust resolution of YouTube Channel ID (handles handles, custom URLs, and direct IDs)
+     */
+    private function resolveYoutubeChannelId(string $input): ?string {
+        $input = trim($input);
+
+        if (preg_match('/^UC[a-zA-Z0-9_-]{22}$/', $input)) {
+            return $input;
+        }
+
+        if (preg_match('/(?:youtube\.com\/channel\/)(UC[a-zA-Z0-9_-]{22})/i', $input, $matches)) {
+            return $matches[1];
+        }
+
+        $url = $input;
+        if (str_starts_with($url, '@')) {
+            $url = 'https://www.youtube.com/' . $url;
+        } elseif (!preg_match('~^https?://~i', $url)) {
+            $url = 'https://www.youtube.com/@' . ltrim($url, '/');
+        }
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 12);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+            'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language: en-US,en;q=0.9',
+            'Cookie: SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg;'
+        ]);
+        
+        $html = curl_exec($ch);
+        $finalUrl = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+        curl_close($ch);
+
+        if ($finalUrl && preg_match('/(?:youtube\.com\/channel\/)(UC[a-zA-Z0-9_-]{22})/i', $finalUrl, $m)) {
+            return $m[1];
+        }
+
+        if (!empty($html)) {
+            if (preg_match('/<link\s+rel="canonical"\s+href="https:\/\/www\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{22})"/i', $html, $m)) {
+                return $m[1];
+            }
+            if (preg_match('/<meta\s+itemprop="(?:channelId|identifier)"\s+content="(UC[a-zA-Z0-9_-]{22})"/i', $html, $m)) {
+                return $m[1];
+            }
+            if (preg_match('/"(?:browseId|externalId|channelId)":"(UC[a-zA-Z0-9_-]{22})"/i', $html, $m)) {
+                return $m[1];
+            }
+            if (preg_match('/\/channel\/(UC[a-zA-Z0-9_-]{22})["\/]/i', $html, $m)) {
+                return $m[1];
+            }
+        }
+
+        return null;
     }
 }
