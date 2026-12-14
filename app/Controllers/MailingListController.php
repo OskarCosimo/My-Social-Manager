@@ -1,5 +1,4 @@
-<?php
-// app/Controllers/MailingListController.php
+<?php // app/Controllers/MailingListController.php
 
 require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/MailingList.php';
@@ -24,7 +23,7 @@ class MailingListController {
 
         // Fetch workspace owner limits and usage data using UsageManager
         $limits = UsageManager::getUserLimits($userId);
-        
+
         // Add current mailing lists count
         $limits['current_mailing_lists'] = count($lists);
 
@@ -50,6 +49,118 @@ class MailingListController {
         $subscribers = MailingList::getSubscribersDetailed($listId, $userId);
 
         require_once __DIR__ . '/../Views/mailing_lists/subscribers.php';
+    }
+
+    /**
+     * Show the HTML email compose view for a specific mailing list
+     */
+    public function showSend(int $listId): void {
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /login');
+            exit;
+        }
+
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
+        $list = MailingList::getById($listId, $userId);
+
+        if (!$list) {
+            $_SESSION['error'] = "Mailing list not found.";
+            header('Location: /mailinglists');
+            exit;
+        }
+
+        $activeSubscribers = MailingList::getActiveSubscribers($listId);
+        $activeSubscribersCount = count($activeSubscribers);
+        $limits = UsageManager::getUserLimits($userId);
+
+        require_once __DIR__ . '/../Views/mailing_lists/send.php';
+    }
+
+    /**
+     * Dispatch an HTML email campaign directly to active subscribers of a mailing list
+     */
+    public function send(int $listId): void {
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /login');
+            exit;
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header('Location: /mailinglists/' . $listId . '/send');
+            exit;
+        }
+
+        Workspace::requirePermission('manage_mailing_lists');
+        $userId = Workspace::getWorkspaceUserId();
+        $list = MailingList::getById($listId, $userId);
+
+        if (!$list) {
+            $_SESSION['error'] = "Mailing list not found.";
+            header('Location: /mailinglists');
+            exit;
+        }
+
+        $subject = trim($_POST['subject'] ?? '');
+        $content = trim($_POST['content'] ?? '');
+
+        if ($subject === '' || trim(strip_tags($content, '<img><iframe><hr>')) === '') {
+            $_SESSION['error'] = "Subject and email body are required.";
+            header('Location: /mailinglists/' . $listId . '/send');
+            exit;
+        }
+
+        $subscribers = MailingList::getActiveSubscribers($listId);
+        $totalRecipients = count($subscribers);
+
+        if ($totalRecipients === 0) {
+            $_SESSION['error'] = "No active subscribers found in this mailing list.";
+            header('Location: /mailinglists/' . $listId . '/send');
+            exit;
+        }
+
+        if (!UsageManager::canSendEmails($userId, $totalRecipients)) {
+            $_SESSION['error'] = "Monthly email limit exceeded! You cannot send emails to " . $totalRecipients . " recipients with your current plan.";
+            header('Location: /mailinglists/' . $listId . '/send');
+            exit;
+        }
+
+        $htmlBody = "<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>" . $content . "</div>";
+
+        $emailsSentCount = 0;
+        $failedCount = 0;
+
+        foreach ($subscribers as $subscriberEmail) {
+            $to = trim((string)$subscriberEmail);
+            if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                $failedCount++;
+                continue;
+            }
+
+            if (Mailer::send($to, $subject, $htmlBody)) {
+                $emailsSentCount++;
+            } else {
+                $failedCount++;
+            }
+        }
+
+        if ($emailsSentCount > 0) {
+            UsageManager::incrementEmailUsage($userId, $emailsSentCount);
+        }
+
+        if ($emailsSentCount > 0 && $failedCount === 0) {
+            $_SESSION['success'] = "Email sent successfully to {$emailsSentCount} subscriber(s)!";
+            header('Location: /mailinglists');
+            exit;
+        } elseif ($emailsSentCount > 0) {
+            $_SESSION['success'] = "Broadcast completed: {$emailsSentCount} sent, {$failedCount} failed.";
+            header('Location: /mailinglists');
+            exit;
+        }
+
+        $_SESSION['error'] = "Failed to send email. Please check your mail server settings.";
+        header('Location: /mailinglists/' . $listId . '/send');
+        exit;
     }
 
     public function toggleExclusion(): void {
@@ -372,7 +483,7 @@ class MailingListController {
                                 $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
                                 $confirmUrl = $scheme . "://" . $_SERVER['HTTP_HOST'] . "/subscribe/confirm/" . $result;
                                 $subject = "Confirm your subscription to " . $list['name'];
-                                
+
                                 $htmlBody = "
                                     <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;'>
                                         <h2>Confirm your subscription</h2>
@@ -417,7 +528,7 @@ class MailingListController {
         if ($event['type'] === 'checkout.session.completed') {
             $session = $event['data']['object'];
             $ref = explode('|', $session['client_reference_id'] ?? '');
-            
+
             if (count($ref) === 2) {
                 $listId = (int)$ref[0];
                 $email = $ref[1];
@@ -437,7 +548,7 @@ class MailingListController {
     public function confirm(string $token): void {
         $confirmed = MailingList::confirmSubscriber($token);
         $message = $confirmed ? "Your email address has been successfully confirmed!" : "Invalid or expired confirmation token.";
-        
+
         require_once __DIR__ . '/../Views/mailing_lists/confirm.php';
     }
 }
