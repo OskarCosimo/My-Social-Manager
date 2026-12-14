@@ -165,6 +165,8 @@ $router->post('/mailinglist/update', ['MailingListController', 'update']);
 $router->post('/mailinglists/update', ['MailingListController', 'update']);
 $router->post('/mailinglist/delete', ['MailingListController', 'delete']);
 $router->get('/mailinglists/{id}/subscribers', ['MailingListController', 'subscribers']);
+$router->get('/mailinglists/{id}/send', ['MailingListController', 'showSend']);
+$router->post('/mailinglists/{id}/send', ['MailingListController', 'send']);
 $router->post('/mailinglists/subscribers/toggle-exclusion', ['MailingListController', 'toggleExclusion']);
 $router->post('/mailinglists/subscribers/delete', ['MailingListController', 'deleteSubscriber']);
 $router->get('/subscribe/confirm/{token}', ['MailingListController', 'confirm']);
