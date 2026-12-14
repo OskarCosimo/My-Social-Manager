@@ -1,13 +1,14 @@
-<?php
-// app/Views/mailing_lists/index.php
+<?php // app/Views/mailing_lists/index.php
 if (!isset($_SESSION['user_id'])) exit;
 
 /**
  * Helper function identical to Dashboard
  */
-function getProgressPercent(int $used, int $max): int {
-    if ($max <= 0) return 100;
-    return (int)min(100, round(($used / $max) * 100));
+if (!function_exists('getProgressPercent')) {
+    function getProgressPercent(int $used, int $max): int {
+        if ($max <= 0) return 100;
+        return (int)min(100, round(($used / $max) * 100));
+    }
 }
 
 $currentListCount = count($lists ?? []);
@@ -23,19 +24,19 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
 ?>
 
 <div class="d-flex main-wrapper">
-    <?php 
-    $activeMenu = 'mailinglists'; 
-    require __DIR__ . '/../partials/sidebar.php'; 
+    <?php
+    $activeMenu = 'mailinglists';
+    require __DIR__ . '/../partials/sidebar.php';
     ?>
 
     <main class="content-area w-100 p-4">
-        
+
         <!-- Header & Info Badge -->
         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
             <h1 class="h2 m-0 fw-bold text-body-emphasis d-inline-flex align-items-center gap-2">
                 <i class="bi bi-envelope-paper text-danger"></i> <?= __('mailing_lists') ?>
             </h1>
-            
+
             <div class="shadow-sm border rounded bg-body px-3 py-2 fs-6 fw-semibold d-inline-flex align-items-center gap-2 flex-wrap">
                 <span class="text-body-emphasis">
                     <i class="bi bi-tag-fill text-body-secondary me-1"></i>
@@ -199,20 +200,20 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                     <td colspan="5" class="text-center text-body-secondary py-4"><?= __('no_mailing_lists_yet') ?></td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($lists as $list): 
+                                <?php foreach ($lists as $list):
                                     $publicUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'] . "/subscribe/" . $list['public_hash'];
                                 ?>
                                     <tr>
                                         <td class="fw-bold">
-                                            <a href="/mailinglists/<?= $list['id'] ?>/subscribers" class="text-decoration-none">
+                                            <a href="/mailinglists/<?= (int)$list['id'] ?>/subscribers" class="text-decoration-none">
                                                 <?= htmlspecialchars($list['name']) ?>
                                             </a>
                                         </td>
                                         <td>
                                             <?php if (!empty($list['is_paid'])): ?>
                                                 <span class="badge bg-success d-inline-flex align-items-center gap-1">
-                                                    <i class="bi bi-credit-card"></i> 
-                                                    <?= number_format($list['price'], 2) ?> <?= $list['currency'] ?> 
+                                                    <i class="bi bi-credit-card"></i>
+                                                    <?= number_format($list['price'], 2) ?> <?= $list['currency'] ?>
                                                     (<?= $list['payment_type'] === 'subscription' ? ucfirst($list['billing_period']) : __('one_time_fee') ?>)
                                                 </span>
                                             <?php else: ?>
@@ -221,22 +222,25 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                         </td>
                                         <td>
                                             <div class="input-group input-group-sm" style="max-width: 350px;">
-                                                <input type="text" class="form-control" value="<?= $publicUrl ?>" readonly id="link_<?= $list['id'] ?>">
-                                                <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" type="button" onclick="navigator.clipboard.writeText(document.getElementById('link_<?= $list['id'] ?>').value); alert('<?= addslashes(__('link_copied_alert')) ?>');">
+                                                <input type="text" class="form-control" value="<?= $publicUrl ?>" readonly id="link_<?= (int)$list['id'] ?>">
+                                                <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" type="button" onclick="navigator.clipboard.writeText(document.getElementById('link_<?= (int)$list['id'] ?>').value); alert('<?= addslashes(__('link_copied_alert')) ?>');">
                                                     <i class="bi bi-clipboard"></i> <?= __('copy_link') ?>
                                                 </button>
                                             </div>
                                         </td>
                                         <td><?= $list['created_at'] ?></td>
-                                        <td class="text-end">
-                                            <a href="/mailinglists/<?= $list['id'] ?>/subscribers" class="btn btn-sm btn-outline-primary me-1 d-inline-flex align-items-center gap-1">
+                                        <td class="text-end text-nowrap">
+                                            <a href="/mailinglists/<?= (int)$list['id'] ?>/subscribers" class="btn btn-sm btn-outline-primary me-1 d-inline-flex align-items-center gap-1">
                                                 <i class="bi bi-people"></i> <?= __('view_subscribers') ?>
                                             </a>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary me-1 d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#editListModal_<?= $list['id'] ?>">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary me-1 d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#editListModal_<?= (int)$list['id'] ?>">
                                                 <i class="bi bi-pencil"></i> <?= __('edit') ?>
                                             </button>
+                                            <a href="/mailinglists/<?= (int)$list['id'] ?>/send" class="btn btn-sm btn-outline-success me-1 d-inline-flex align-items-center gap-1">
+                                                <i class="bi bi-send"></i> <?= __('send_email_btn') ?>
+                                            </a>
                                             <form action="/mailinglist/delete" method="POST" class="d-inline" onsubmit="return confirm('<?= addslashes(__('confirm_delete_list')) ?>');">
-                                                <input type="hidden" name="list_id" value="<?= $list['id'] ?>">
+                                                <input type="hidden" name="list_id" value="<?= (int)$list['id'] ?>">
                                                 <button type="submit" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1">
                                                     <i class="bi bi-trash3"></i> <?= __('delete') ?>
                                                 </button>
@@ -254,10 +258,10 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
         <!-- EDIT MODALS (PLACED OUTSIDE TABLE FOR VALID HTML DOM) -->
         <?php if (!empty($lists)): ?>
             <?php foreach ($lists as $list): ?>
-                <div class="modal fade" id="editListModal_<?= $list['id'] ?>" tabindex="-1" aria-hidden="true">
+                <div class="modal fade" id="editListModal_<?= (int)$list['id'] ?>" tabindex="-1" aria-hidden="true">
                     <div class="modal-dialog modal-lg text-start">
                         <div class="modal-content">
-                            <form action="/mailinglist/update" method="POST" id="editListForm_<?= $list['id'] ?>">
+                            <form action="/mailinglist/update" method="POST" id="editListForm_<?= (int)$list['id'] ?>">
                                 <input type="hidden" name="list_id" value="<?= (int)$list['id'] ?>">
 
                                 <div class="modal-header">
@@ -275,8 +279,8 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                         </div>
                                         <div class="col-md-6">
                                             <div class="form-check mt-md-4">
-                                                <input class="form-check-input" type="checkbox" name="require_confirmation" value="1" id="edit_req_confirm_<?= $list['id'] ?>" <?= !empty($list['require_confirmation']) ? 'checked' : '' ?>>
-                                                <label class="form-check-label small text-body-emphasis" for="edit_req_confirm_<?= $list['id'] ?>">
+                                                <input class="form-check-input" type="checkbox" name="require_confirmation" value="1" id="edit_req_confirm_<?= (int)$list['id'] ?>" <?= !empty($list['require_confirmation']) ? 'checked' : '' ?>>
+                                                <label class="form-check-label small text-body-emphasis" for="edit_req_confirm_<?= (int)$list['id'] ?>">
                                                     <?= __('require_double_optin') ?>
                                                 </label>
                                             </div>
@@ -286,14 +290,14 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                     <!-- Edit Payment Options Setup -->
                                     <div class="border p-3 rounded bg-body-tertiary mb-3">
                                         <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox" id="edit_is_paid_<?= $list['id'] ?>" name="is_paid" value="1" onchange="toggleEditPaymentFields(<?= $list['id'] ?>);" <?= !empty($list['is_paid']) ? 'checked' : '' ?>>
-                                            <label class="form-check-label fw-bold text-body-emphasis" for="edit_is_paid_<?= $list['id'] ?>"><?= __('require_paid_access') ?></label>
+                                            <input class="form-check-input" type="checkbox" id="edit_is_paid_<?= (int)$list['id'] ?>" name="is_paid" value="1" onchange="toggleEditPaymentFields(<?= (int)$list['id'] ?>);" <?= !empty($list['is_paid']) ? 'checked' : '' ?>>
+                                            <label class="form-check-label fw-bold text-body-emphasis" for="edit_is_paid_<?= (int)$list['id'] ?>"><?= __('require_paid_access') ?></label>
                                         </div>
 
-                                        <div class="row g-3 mt-1" id="edit_paid_options_<?= $list['id'] ?>" style="<?= !empty($list['is_paid']) ? 'display: flex;' : 'display: none;' ?>">
+                                        <div class="row g-3 mt-1" id="edit_paid_options_<?= (int)$list['id'] ?>" style="<?= !empty($list['is_paid']) ? 'display: flex;' : 'display: none;' ?>">
                                             <div class="col-md-3">
                                                 <label class="form-label small fw-bold"><?= __('gateway_field') ?></label>
-                                                <select name="payment_gateway" id="edit_payment_gateway_<?= $list['id'] ?>" class="form-select form-select-sm" onchange="toggleEditPaymentFields(<?= $list['id'] ?>);">
+                                                <select name="payment_gateway" id="edit_payment_gateway_<?= (int)$list['id'] ?>" class="form-select form-select-sm" onchange="toggleEditPaymentFields(<?= (int)$list['id'] ?>);">
                                                     <option value="stripe" <?= ($list['payment_gateway'] === 'stripe') ? 'selected' : '' ?>>Stripe</option>
                                                     <option value="paypal" <?= ($list['payment_gateway'] === 'paypal') ? 'selected' : '' ?>>PayPal</option>
                                                 </select>
@@ -325,16 +329,16 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                             </div>
 
                                             <!-- Stripe Account ID -->
-                                            <div class="col-md-12 mt-2" id="edit_stripe_cred_<?= $list['id'] ?>" style="<?= ($list['payment_gateway'] === 'stripe') ? 'display: block;' : 'display: none;' ?>">
+                                            <div class="col-md-12 mt-2" id="edit_stripe_cred_<?= (int)$list['id'] ?>" style="<?= ($list['payment_gateway'] === 'stripe') ? 'display: block;' : 'display: none;' ?>">
                                                 <label class="form-label small fw-bold text-danger"><?= __('stripe_account_id_field') ?></label>
-                                                <input type="text" name="creator_stripe_account_id" id="edit_creator_stripe_account_id_<?= $list['id'] ?>" class="form-control form-control-sm" placeholder="e.g. acct_1NXXXXXXXXXXXXXX" value="<?= htmlspecialchars($currentUser['creator_stripe_account_id'] ?? '') ?>">
+                                                <input type="text" name="creator_stripe_account_id" id="edit_creator_stripe_account_id_<?= (int)$list['id'] ?>" class="form-control form-control-sm" placeholder="e.g. acct_1NXXXXXXXXXXXXXX" value="<?= htmlspecialchars($currentUser['creator_stripe_account_id'] ?? '') ?>">
                                                 <div class="form-text small"><?= __('stripe_account_id_help') ?></div>
                                             </div>
 
                                             <!-- PayPal Payout Email -->
-                                            <div class="col-md-12 mt-2" id="edit_paypal_cred_<?= $list['id'] ?>" style="<?= ($list['payment_gateway'] === 'paypal') ? 'display: block;' : 'display: none;' ?>">
+                                            <div class="col-md-12 mt-2" id="edit_paypal_cred_<?= (int)$list['id'] ?>" style="<?= ($list['payment_gateway'] === 'paypal') ? 'display: block;' : 'display: none;' ?>">
                                                 <label class="form-label small fw-bold text-danger"><?= __('paypal_payout_email_field') ?></label>
-                                                <input type="email" name="creator_paypal_email" id="edit_creator_paypal_email_<?= $list['id'] ?>" class="form-control form-control-sm" placeholder="e.g. creator@example.com" value="<?= htmlspecialchars($currentUser['creator_paypal_email'] ?? '') ?>">
+                                                <input type="email" name="creator_paypal_email" id="edit_creator_paypal_email_<?= (int)$list['id'] ?>" class="form-control form-control-sm" placeholder="e.g. creator@example.com" value="<?= htmlspecialchars($currentUser['creator_paypal_email'] ?? '') ?>">
                                                 <div class="form-text small"><?= __('paypal_payout_email_help') ?></div>
                                             </div>
                                         </div>
@@ -343,7 +347,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
 
                                 <div class="modal-footer">
                                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= __('cancel') ?></button>
-                                    <button type="submit" form="editListForm_<?= $list['id'] ?>" class="btn btn-primary fw-bold"><?= __('save_changes') ?></button>
+                                    <button type="submit" form="editListForm_<?= (int)$list['id'] ?>" class="btn btn-primary fw-bold"><?= __('save_changes') ?></button>
                                 </div>
                             </form>
                         </div>
@@ -359,7 +363,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
     function togglePaymentFields() {
         const isPaid = document.getElementById('is_paid').checked;
         const gateway = document.getElementById('payment_gateway').value;
-        
+
         const paidOptions = document.getElementById('paid_options');
         const stripeCred = document.getElementById('stripe_cred');
         const paypalCred = document.getElementById('paypal_cred');
@@ -381,7 +385,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
     function toggleEditPaymentFields(listId) {
         const isPaid = document.getElementById('edit_is_paid_' + listId).checked;
         const gateway = document.getElementById('edit_payment_gateway_' + listId).value;
-        
+
         const paidOptions = document.getElementById('edit_paid_options_' + listId);
         const stripeCred = document.getElementById('edit_stripe_cred_' + listId);
         const paypalCred = document.getElementById('edit_paypal_cred_' + listId);
