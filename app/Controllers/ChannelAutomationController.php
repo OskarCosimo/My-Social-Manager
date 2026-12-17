@@ -4,6 +4,7 @@ require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Models/ChannelAutomation.php';
 require_once __DIR__ . '/../Models/SocialAccount.php';
 require_once __DIR__ . '/../Models/Group.php';
+require_once __DIR__ . '/../Models/MailingList.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Services/AiContentService.php';
 require_once __DIR__ . '/../Core/Database.php';
@@ -40,9 +41,39 @@ class ChannelAutomationController {
         $groupModel = new \App\Models\Group($db);
         $groups = $groupModel->getUserGroups($userId);
 
+        $canManageMailingLists = Workspace::can('manage_mailing_lists');
+        $mailingLists = $canManageMailingLists ? MailingList::getUserLists($userId) : [];
+
         $limits = UsageManager::getUserLimits($userId);
 
         require_once __DIR__ . '/../Views/channel_automations/index.php';
+    }
+
+    /**
+     * Extract and validate target mailing list IDs belonging to the workspace owner
+     */
+    private function extractTargetMailingLists(int $userId, array $post): array {
+        if (!Workspace::can('manage_mailing_lists')) {
+            return [];
+        }
+
+        $rawMailingLists = $post['target_mailing_lists'] ?? [];
+        if (empty($rawMailingLists) || !is_array($rawMailingLists)) {
+            return [];
+        }
+
+        $ownerLists = MailingList::getUserLists($userId);
+        $ownerListMap = array_flip(array_map(fn($list) => (int)$list['id'], $ownerLists));
+
+        $validListIds = [];
+        foreach ($rawMailingLists as $listId) {
+            $intId = (int)$listId;
+            if ($intId > 0 && isset($ownerListMap[$intId])) {
+                $validListIds[] = $intId;
+            }
+        }
+
+        return array_values(array_unique($validListIds));
     }
 
     /**
@@ -184,6 +215,9 @@ class ChannelAutomationController {
             }
         }
 
+        // Validate target mailing lists belong to the workspace owner
+        $targetMailingLists = $this->extractTargetMailingLists($userId, $_POST);
+
         $intervalHours       = max(1, min(24, (int)($_POST['post_interval_hours'] ?? 1)));
         $onlyNewItems        = isset($_POST['only_new_items']) ? 1 : 0;
         $randomRepostEnabled = isset($_POST['random_repost_enabled']) ? 1 : 0;
@@ -246,8 +280,8 @@ class ChannelAutomationController {
             });
         }
 
-        if (empty($targetAccounts) || !is_array($targetAccounts)) {
-            $_SESSION['error'] = "You must select at least one target account that is different from the source.";
+        if (empty($targetAccounts) && empty($targetMailingLists)) {
+            $_SESSION['error'] = "You must select at least one target social account (different from the source) or mailing list.";
             header('Location: /channel-automations');
             exit;
         }
@@ -281,7 +315,8 @@ class ChannelAutomationController {
             $durationSettings['yt_max_minutes'],
             $socialFilters['social_media_filter'],
             $socialFilters['filter_hashtags'],
-            $socialFilters['filter_match_mode']
+            $socialFilters['filter_match_mode'],
+            $targetMailingLists
         );
 
         $_SESSION['success'] = "Channel automation added successfully! Anti-loop guards and filters are active.";
@@ -327,6 +362,13 @@ class ChannelAutomationController {
             exit;
         }
 
+        if (Workspace::can('manage_mailing_lists')) {
+            $targetMailingLists = $this->extractTargetMailingLists($userId, $_POST);
+        } else {
+            $existingLists = json_decode((string)($existing['target_mailing_lists'] ?? '[]'), true);
+            $targetMailingLists = is_array($existingLists) ? array_values(array_map('intval', $existingLists)) : [];
+        }
+
         $isYoutube = ($existing['source_type'] === 'youtube_url');
         $isSocial = false;
         if (!$isYoutube && !empty($existing['source_account_id'])) {
@@ -344,8 +386,8 @@ class ChannelAutomationController {
             });
         }
 
-        if (empty($targetAccounts) || !is_array($targetAccounts)) {
-            $_SESSION['error'] = "You must select at least one target account different from the source.";
+        if (empty($targetAccounts) && empty($targetMailingLists)) {
+            $_SESSION['error'] = "You must select at least one target social account (different from the source) or mailing list.";
             header('Location: /channel-automations');
             exit;
         }
@@ -376,7 +418,8 @@ class ChannelAutomationController {
             $durationSettings['yt_max_minutes'],
             $socialFilters['social_media_filter'],
             $socialFilters['filter_hashtags'],
-            $socialFilters['filter_match_mode']
+            $socialFilters['filter_match_mode'],
+            $targetMailingLists
         );
 
         $_SESSION['success'] = "Channel automation updated successfully.";
