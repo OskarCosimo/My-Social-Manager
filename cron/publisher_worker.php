@@ -78,11 +78,15 @@ foreach ($posts as $post) {
                     $itemLink = '';
                 }
 
+                // Decode any pre-encoded HTML entities (and malformed &39;) before rendering
+                $itemTitle = str_replace('&39;', "'", html_entity_decode((string)$itemTitle, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                $itemDesc  = str_replace('&39;', "'", html_entity_decode((string)$itemDesc, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
                 $listName = $listInfo ? $listInfo['name'] : 'Mailing List';
                 $subject = $listName . ': ' . $itemTitle;
 
                 $htmlBody = "<div style='font-family: Arial, Helvetica, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e1e8ed; border-radius: 8px;'>";
-                $htmlBody .= "<h2 style='color: #111; margin-top: 0;'>" . htmlspecialchars($itemTitle, ENT_QUOTES | ENT_HTML5, 'UTF-8') . "</h2>";
+                $htmlBody .= "<h2 style='color: #111; margin-top: 0;'>" . htmlspecialchars($itemTitle, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</h2>";
 
                 $mediaUrls = !empty($post['media_urls']) ? json_decode($post['media_urls'], true) : [];
                 if (!empty($mediaUrls) && is_array($mediaUrls) && !empty($mediaUrls[0]) && !preg_match('/\.(mp4|webm|mov|avi)(\?|$)/i', (string)$mediaUrls[0])) {
@@ -90,7 +94,7 @@ foreach ($posts as $post) {
                 }
 
                 if (!empty($itemDesc)) {
-                    $htmlBody .= "<div style='margin: 15px 0; font-size: 15px; color: #444;'>" . nl2br(htmlspecialchars($itemDesc, ENT_QUOTES | ENT_HTML5, 'UTF-8')) . "</div>";
+                    $htmlBody .= "<div style='margin: 15px 0; font-size: 15px; color: #444;'>" . nl2br(htmlspecialchars($itemDesc, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8')) . "</div>";
                 }
 
                 if (!empty($itemLink)) {
@@ -116,8 +120,8 @@ foreach ($posts as $post) {
                         if (UsageManager::canGenerateAi((int)$post['user_id'])) {
                             $translation = AiContentService::translateEmailContent($subject, $htmlBody, $langCode);
                             if (!empty($translation['success'])) {
-                                $sendSubject = $translation['subject'];
-                                $sendHtmlBody = $translation['html'];
+                                $sendSubject = str_replace('&39;', "'", html_entity_decode((string)$translation['subject'], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                                $sendHtmlBody = str_replace('&39;', "'", (string)$translation['html']);
                                 UsageManager::incrementAiUsage((int)$post['user_id'], 1);
                                 echo " - AI adapted email for language [{$langCode}] (" . count($recipientEmails) . " recipient(s)).\n";
                             } else {
