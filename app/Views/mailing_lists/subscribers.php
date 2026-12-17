@@ -83,9 +83,13 @@ require_once __DIR__ . '/../partials/header.php';
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <?php if ($sub['is_excluded'] == 1): ?>
+                                            <?php if ((int)$sub['is_excluded'] === 1): ?>
                                                 <span class="badge bg-danger d-inline-flex align-items-center gap-1">
                                                     <i class="bi bi-slash-circle"></i> <?= __('status_excluded') ?>
+                                                </span>
+                                            <?php elseif ((int)($sub['is_confirmed'] ?? 1) === 0): ?>
+                                                <span class="badge bg-warning text-dark d-inline-flex align-items-center gap-1">
+                                                    <i class="bi bi-hourglass-split"></i> <?= __('status_pending_confirmation') ?>
                                                 </span>
                                             <?php else: ?>
                                                 <span class="badge bg-primary d-inline-flex align-items-center gap-1">
@@ -98,7 +102,7 @@ require_once __DIR__ . '/../partials/header.php';
                                             <form action="/mailinglists/subscribers/toggle-exclusion" method="POST" class="d-inline me-1">
                                                 <input type="hidden" name="subscriber_id" value="<?= (int)$sub['id'] ?>">
                                                 <input type="hidden" name="list_id" value="<?= (int)$list['id'] ?>">
-                                                <?php if ($sub['is_excluded'] == 1): ?>
+                                                <?php if ((int)$sub['is_excluded'] === 1): ?>
                                                     <button type="submit" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1">
                                                         <i class="bi bi-check-circle"></i> <?= __('include_btn') ?>
                                                     </button>
