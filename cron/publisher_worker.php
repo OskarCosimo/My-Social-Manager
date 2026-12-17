@@ -1,5 +1,4 @@
-<?php
-// cron/publisher_worker.php
+<?php // cron/publisher_worker.php
 
 if (!defined('BASE_PATH')) {
     define('BASE_PATH', dirname(__DIR__) . '/');
@@ -85,7 +84,7 @@ foreach ($posts as $post) {
                 $htmlBody .= "<h2 style='color: #111; margin-top: 0;'>" . htmlspecialchars($itemTitle, ENT_QUOTES | ENT_HTML5, 'UTF-8') . "</h2>";
 
                 $mediaUrls = !empty($post['media_urls']) ? json_decode($post['media_urls'], true) : [];
-                if (!empty($mediaUrls) && is_array($mediaUrls) && !empty($mediaUrls[0])) {
+                if (!empty($mediaUrls) && is_array($mediaUrls) && !empty($mediaUrls[0]) && !preg_match('/\.(mp4|webm|mov|avi)(\?|$)/i', (string)$mediaUrls[0])) {
                     $htmlBody .= "<p style='margin: 15px 0;'><img src='" . htmlspecialchars($mediaUrls[0], ENT_QUOTES | ENT_HTML5, 'UTF-8') . "' style='max-width: 100%; height: auto; border-radius: 6px; display: block;' /></p>";
                 }
 
@@ -114,7 +113,9 @@ foreach ($posts as $post) {
             $doneStmt = $db->prepare("UPDATE posts SET status = 'published', published_at = NOW(), error_log = NULL WHERE id = ?");
             $doneStmt->execute([$post['id']]);
 
-            if (!empty($post['is_rss']) && (int)$post['is_rss'] === 1) {
+            if (!empty($post['is_channel_automation']) && (int)$post['is_channel_automation'] === 1) {
+                UsageManager::incrementChannelPostUsage($post['user_id']);
+            } elseif (!empty($post['is_rss']) && (int)$post['is_rss'] === 1) {
                 UsageManager::incrementRssPostUsage($post['user_id']);
             }
 
