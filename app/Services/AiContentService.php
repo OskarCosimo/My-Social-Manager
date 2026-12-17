@@ -369,6 +369,91 @@ class AiContentService {
     }
 
     /**
+     * Translate and adapt an email subject and HTML body into a target language using AI,
+     * preserving all HTML tags, attributes, links, and images.
+     */
+    public static function translateEmailContent(string $subject, string $htmlContent, string $targetLangCode): array {
+        $code = strtolower(trim($targetLangCode));
+        $langMap = [
+            'en' => 'English',
+            'it' => 'Italian',
+            'es' => 'Spanish',
+            'fr' => 'French',
+            'de' => 'German',
+            'pt' => 'Portuguese',
+            'nl' => 'Dutch',
+            'pl' => 'Polish',
+            'ru' => 'Russian',
+            'uk' => 'Ukrainian',
+            'ro' => 'Romanian',
+            'tr' => 'Turkish',
+            'ar' => 'Arabic',
+            'zh' => 'Chinese',
+            'ja' => 'Japanese',
+            'ko' => 'Korean',
+            'sv' => 'Swedish',
+            'no' => 'Norwegian',
+            'da' => 'Danish',
+            'fi' => 'Finnish',
+            'cs' => 'Czech',
+            'el' => 'Greek',
+            'hu' => 'Hungarian'
+        ];
+        $targetLabel = isset($langMap[$code]) ? "{$langMap[$code]} ({$code})" : strtoupper($code);
+
+        $prompt = "You are a professional email translator.\n"
+            . "Translate and naturally adapt the following email subject and HTML body into {$targetLabel}.\n\n"
+            . "CRITICAL RULES:\n"
+            . "- If the subject or HTML body is ALREADY written in {$targetLabel}, keep it unchanged.\n"
+            . "- Preserve ALL HTML tags, attributes (href, src, style, class, alt), links, and media elements exactly as they are. Translate only the human-readable text.\n"
+            . "- Return ONLY a valid JSON object with two string keys: \"subject\" and \"html\".\n"
+            . "- Do NOT include markdown code fences, explanations, or extra text outside the JSON object.\n\n"
+            . "INPUT JSON:\n"
+            . json_encode([
+                'subject' => $subject,
+                'html'    => $htmlContent
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        $rawResponse = self::callProvider($prompt, 2048, 0.3);
+        if (!$rawResponse['success']) {
+            return $rawResponse;
+        }
+
+        $rawText = trim((string)$rawResponse['text']);
+        // Strip optional markdown code block wrappers
+        $rawText = preg_replace('/^```(?:json)?\s*/i', '', $rawText);
+        $rawText = preg_replace('/\s*```$/', '', $rawText);
+        $rawText = trim($rawText);
+
+        $decoded = json_decode($rawText, true);
+        if (!is_array($decoded)) {
+            $startPos = strpos($rawText, '{');
+            $endPos = strrpos($rawText, '}');
+            if ($startPos !== false && $endPos !== false && $endPos > $startPos) {
+                $jsonSlice = substr($rawText, $startPos, $endPos - $startPos + 1);
+                $decoded = json_decode($jsonSlice, true);
+            }
+        }
+
+        if (is_array($decoded) && isset($decoded['subject'], $decoded['html'])) {
+            $translatedSubject = trim((string)$decoded['subject']);
+            $translatedHtml = trim((string)$decoded['html']);
+            if ($translatedSubject !== '' && $translatedHtml !== '') {
+                return [
+                    'success' => true,
+                    'subject' => $translatedSubject,
+                    'html'    => $translatedHtml
+                ];
+            }
+        }
+
+        return [
+            'success' => false,
+            'error'   => 'Failed to parse translated email JSON response from AI.'
+        ];
+    }
+
+    /**
      * Safely truncate text at sentence or word boundary within a max character limit.
      */
     public static function truncateAtBoundary(string $text, int $maxLength): string {
