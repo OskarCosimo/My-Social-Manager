@@ -5,11 +5,36 @@ require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../Core/Crypto.php';
 
 class MailingList {
-    
+
+    /**
+     * Ensure database schema has subscriber language columns on mailing_lists and mailing_list_subscribers
+     */
+    private static function ensureLanguageColumns(): void {
+        static $checked = false;
+        if ($checked) return;
+
+        try {
+            $db = Database::getInstance();
+            $db->exec("ALTER TABLE mailing_lists ADD COLUMN allow_subscriber_language TINYINT(1) NOT NULL DEFAULT 0 AFTER require_confirmation");
+        } catch (\Throwable $e) {
+            // Column already exists
+        }
+
+        try {
+            $db = Database::getInstance();
+            $db->exec("ALTER TABLE mailing_list_subscribers ADD COLUMN language VARCHAR(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'en' AFTER email_hash");
+        } catch (\Throwable $e) {
+            // Column already exists
+        }
+
+        $checked = true;
+    }
+
     /**
      * Get all mailing lists for a specific user
      */
     public static function getUserLists(int $userId): array {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
         $stmt = $db->prepare("SELECT * FROM mailing_lists WHERE user_id = ? ORDER BY created_at DESC");
         $stmt->execute([$userId]);
@@ -20,6 +45,7 @@ class MailingList {
      * Get a specific mailing list by ID and owner User ID
      */
     public static function getById(int $listId, int $userId): ?array {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
         $stmt = $db->prepare("SELECT * FROM mailing_lists WHERE id = ? AND user_id = ?");
         $stmt->execute([$listId, $userId]);
@@ -28,30 +54,41 @@ class MailingList {
     }
 
     /**
-     * Create a new mailing list with paid options
+     * Create a new mailing list with paid and language options
      */
     public static function create(
-        int $userId, 
-        string $name, 
-        bool $requireConfirmation = false, 
-        bool $isPaid = false, 
-        string $gateway = 'stripe', 
-        string $type = 'one_time', 
-        string $period = 'monthly', 
-        float $price = 0.00, 
-        string $currency = 'EUR'
+        int $userId,
+        string $name,
+        bool $requireConfirmation = false,
+        bool $isPaid = false,
+        string $gateway = 'stripe',
+        string $type = 'one_time',
+        string $period = 'monthly',
+        float $price = 0.00,
+        string $currency = 'EUR',
+        bool $allowSubscriberLanguage = false
     ): bool {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
-        $publicHash = bin2hex(random_bytes(16)); 
-        
+        $publicHash = bin2hex(random_bytes(16));
+
         $stmt = $db->prepare("
             INSERT INTO mailing_lists 
-            (user_id, name, public_hash, require_confirmation, is_paid, payment_gateway, payment_type, billing_period, price, currency) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (user_id, name, public_hash, require_confirmation, allow_subscriber_language, is_paid, payment_gateway, payment_type, billing_period, price, currency) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         return $stmt->execute([
-            $userId, $name, $publicHash, $requireConfirmation ? 1 : 0, 
-            $isPaid ? 1 : 0, $gateway, $type, $period, $price, strtoupper($currency)
+            $userId,
+            $name,
+            $publicHash,
+            $requireConfirmation ? 1 : 0,
+            $allowSubscriberLanguage ? 1 : 0,
+            $isPaid ? 1 : 0,
+            $gateway,
+            $type,
+            $period,
+            $price,
+            strtoupper($currency)
         ]);
     }
 
@@ -68,13 +105,16 @@ class MailingList {
         string $type = 'one_time',
         string $period = 'monthly',
         float $price = 0.00,
-        string $currency = 'EUR'
+        string $currency = 'EUR',
+        bool $allowSubscriberLanguage = false
     ): bool {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
         $stmt = $db->prepare("
             UPDATE mailing_lists 
             SET name = ?, 
                 require_confirmation = ?, 
+                allow_subscriber_language = ?, 
                 is_paid = ?, 
                 payment_gateway = ?, 
                 payment_type = ?, 
@@ -84,13 +124,14 @@ class MailingList {
             WHERE id = ? AND user_id = ?
         ");
         return $stmt->execute([
-            $name, 
-            $requireConfirmation ? 1 : 0, 
-            $isPaid ? 1 : 0, 
-            $gateway, 
-            $type, 
-            $period, 
-            $price, 
+            $name,
+            $requireConfirmation ? 1 : 0,
+            $allowSubscriberLanguage ? 1 : 0,
+            $isPaid ? 1 : 0,
+            $gateway,
+            $type,
+            $period,
+            $price,
             strtoupper($currency),
             $listId,
             $userId
@@ -98,45 +139,62 @@ class MailingList {
     }
 
     /**
-     * Add subscriber with payment details and encrypted email at rest
+     * Add subscriber with payment details, preferred language, and encrypted email at rest
      */
     public static function addSubscriber(
-        int $listId, 
-        string $email, 
-        bool $requireConfirmation = false, 
-        string $paymentStatus = 'free', 
-        ?string $subscriptionId = null, 
-        ?string $expiresAt = null
+        int $listId,
+        string $email,
+        bool $requireConfirmation = false,
+        string $paymentStatus = 'free',
+        ?string $subscriptionId = null,
+        ?string $expiresAt = null,
+        ?string $language = null
     ) {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
         $normalizedEmail = strtolower(trim($email));
         $emailHash = Crypto::hashEmail($normalizedEmail);
-        
+
+        $normalizedLang = null;
+        if ($language !== null) {
+            $cleaned = strtolower((string)preg_replace('/[^a-zA-Z0-9_-]/', '', trim($language)));
+            $normalizedLang = $cleaned !== '' ? substr($cleaned, 0, 10) : 'en';
+        }
+
         $stmt = $db->prepare("SELECT id, is_confirmed, payment_status FROM mailing_list_subscribers WHERE list_id = ? AND email_hash = ?");
         $stmt->execute([$listId, $emailHash]);
         $existing = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($existing) {
-            // Update existing pending status to active/paid if renewing
-            $stmtUpdate = $db->prepare("
-                UPDATE mailing_list_subscribers 
-                SET payment_status = ?, gateway_subscription_id = ?, expires_at = ?, is_confirmed = 1 
-                WHERE id = ?
-            ");
-            $stmtUpdate->execute([$paymentStatus, $subscriptionId, $expiresAt, $existing['id']]);
+            if ($normalizedLang !== null) {
+                $stmtUpdate = $db->prepare("
+                    UPDATE mailing_list_subscribers 
+                    SET payment_status = ?, gateway_subscription_id = ?, expires_at = ?, is_confirmed = 1, language = ? 
+                    WHERE id = ?
+                ");
+                $stmtUpdate->execute([$paymentStatus, $subscriptionId, $expiresAt, $normalizedLang, $existing['id']]);
+            } else {
+                $stmtUpdate = $db->prepare("
+                    UPDATE mailing_list_subscribers 
+                    SET payment_status = ?, gateway_subscription_id = ?, expires_at = ?, is_confirmed = 1 
+                    WHERE id = ?
+                ");
+                $stmtUpdate->execute([$paymentStatus, $subscriptionId, $expiresAt, $existing['id']]);
+            }
             return true;
         }
 
         $isConfirmed = ($requireConfirmation && $paymentStatus === 'free') ? 0 : 1;
         $token = ($requireConfirmation && $paymentStatus === 'free') ? bin2hex(random_bytes(32)) : null;
         $encryptedEmail = Crypto::encrypt($normalizedEmail);
+        $insertLang = $normalizedLang ?? 'en';
 
         $stmt = $db->prepare("
             INSERT INTO mailing_list_subscribers 
-            (list_id, email, email_hash, is_confirmed, confirmation_token, payment_status, gateway_subscription_id, expires_at) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (list_id, email, email_hash, language, is_confirmed, confirmation_token, payment_status, gateway_subscription_id, expires_at) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $success = $stmt->execute([$listId, $encryptedEmail, $emailHash, $isConfirmed, $token, $paymentStatus, $subscriptionId, $expiresAt]);
+        $success = $stmt->execute([$listId, $encryptedEmail, $emailHash, $insertLang, $isConfirmed, $token, $paymentStatus, $subscriptionId, $expiresAt]);
 
         if ($success && $requireConfirmation && $paymentStatus === 'free') {
             return $token;
@@ -213,6 +271,7 @@ class MailingList {
      * Get detailed list of subscribers with decrypted email addresses
      */
     public static function getSubscribersDetailed(int $listId, int $userId): array {
+        self::ensureLanguageColumns();
         $db = Database::getInstance();
         $stmt = $db->prepare("
             SELECT mls.* 
@@ -253,5 +312,33 @@ class MailingList {
         return array_map(function ($email) {
             return Crypto::decrypt($email);
         }, $encryptedEmails);
+    }
+
+    /**
+     * Get active non-excluded confirmed subscribers together with their preferred language.
+     */
+    public static function getActiveSubscribersWithLanguage(int $listId): array {
+        self::ensureLanguageColumns();
+        $db = Database::getInstance();
+        $stmt = $db->prepare("
+            SELECT email, COALESCE(NULLIF(language, ''), 'en') AS language
+            FROM mailing_list_subscribers 
+            WHERE list_id = ? 
+              AND is_confirmed = 1 
+              AND is_excluded = 0
+              AND (payment_status = 'free' OR (payment_status = 'paid' AND (expires_at IS NULL OR expires_at > NOW())))
+        ");
+        $stmt->execute([$listId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $subscribers = [];
+        foreach ($rows as $row) {
+            $subscribers[] = [
+                'email'    => Crypto::decrypt($row['email']),
+                'language' => strtolower((string)($row['language'] ?? 'en')) ?: 'en'
+            ];
+        }
+
+        return $subscribers;
     }
 }
