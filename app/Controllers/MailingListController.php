@@ -410,6 +410,11 @@ class MailingListController {
             die("Mailing list not found.");
         }
 
+        // Detect embed mode, theme preference, and unique embed instance ID
+        $isEmbed = isset($_GET['embed']) && $_GET['embed'] === '1';
+        $embedTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
+        $embedId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['embed_id'] ?? ''));
+
         $message = '';
         $error = '';
 
@@ -509,6 +514,94 @@ class MailingListController {
         }
 
         require_once __DIR__ . '/../Views/mailing_lists/subscribe.php';
+    }
+
+    /**
+     * Serve a self-contained auto-resizing JavaScript embed widget for a mailing list
+     */
+    public function embedScript(string $hash): void {
+        header('Content-Type: application/javascript; charset=utf-8');
+        header('Cache-Control: public, max-age=300');
+
+        $db = Database::getInstance();
+        $stmt = $db->prepare("SELECT id, name, public_hash FROM mailing_lists WHERE public_hash = ?");
+        $stmt->execute([$hash]);
+        $list = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$list) {
+            http_response_code(404);
+            echo "console.error('Mailing list embed not found.');";
+            exit;
+        }
+
+        $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
+        $baseUrl = $scheme . "://" . $_SERVER['HTTP_HOST'];
+        $defaultTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
+
+        $jsBaseUrl = json_encode($baseUrl, JSON_UNESCAPED_SLASHES);
+        $jsHash = json_encode($list['public_hash']);
+        $jsDefaultTheme = json_encode($defaultTheme);
+        $jsTitle = json_encode('Subscribe to ' . $list['name']);
+
+        echo <<<JS
+(function() {
+    var baseUrl = {$jsBaseUrl};
+    var hash = {$jsHash};
+    var defaultTheme = {$jsDefaultTheme};
+    var iframeTitle = {$jsTitle};
+
+    var scriptEl = document.currentScript;
+    if (!scriptEl) {
+        var candidates = document.querySelectorAll('script[src*="/subscribe/' + hash + '/embed.js"]:not([data-msm-init])');
+        if (candidates.length > 0) {
+            scriptEl = candidates[candidates.length - 1];
+        }
+    }
+    if (!scriptEl) {
+        return;
+    }
+    scriptEl.setAttribute('data-msm-init', '1');
+
+    var theme = scriptEl.getAttribute('data-theme') || defaultTheme || 'auto';
+    if (theme !== 'light' && theme !== 'dark' && theme !== 'auto') {
+        theme = 'auto';
+    }
+
+    var embedId = 'msm_' + Math.random().toString(36).slice(2, 10);
+    var iframe = document.createElement('iframe');
+    iframe.src = baseUrl + '/subscribe/' + encodeURIComponent(hash) + '?embed=1&theme=' + encodeURIComponent(theme) + '&embed_id=' + encodeURIComponent(embedId);
+    iframe.title = iframeTitle;
+    iframe.setAttribute('scrolling', 'no');
+    iframe.setAttribute('allowtransparency', 'true');
+    iframe.loading = 'lazy';
+    iframe.style.width = '100%';
+    iframe.style.border = '0';
+    iframe.style.overflow = 'hidden';
+    iframe.style.display = 'block';
+    iframe.style.background = 'transparent';
+    iframe.style.minHeight = '220px';
+    iframe.style.height = '260px';
+    iframe.style.transition = 'height 0.15s ease';
+
+    var containerSelector = scriptEl.getAttribute('data-container');
+    var containerEl = containerSelector ? document.querySelector(containerSelector) : null;
+    if (containerEl) {
+        containerEl.appendChild(iframe);
+    } else if (scriptEl.parentNode) {
+        scriptEl.parentNode.insertBefore(iframe, scriptEl);
+    }
+
+    window.addEventListener('message', function(event) {
+        if (event.origin !== baseUrl || !event.data || event.data.type !== 'msm-embed-resize') {
+            return;
+        }
+        if (event.data.embedId === embedId && typeof event.data.height === 'number') {
+            iframe.style.height = Math.max(120, Math.ceil(event.data.height)) + 'px';
+        }
+    });
+})();
+JS;
+        exit;
     }
 
     public function paymentSuccess(string $hash): void {
