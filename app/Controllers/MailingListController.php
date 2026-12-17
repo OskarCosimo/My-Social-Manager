@@ -9,6 +9,7 @@ require_once __DIR__ . '/../Models/Plan.php';
 require_once __DIR__ . '/../Models/UsageManager.php';
 require_once __DIR__ . '/../Core/Mailer.php';
 require_once __DIR__ . '/../Services/MailingListPaymentService.php';
+require_once __DIR__ . '/../Services/AiContentService.php';
 
 class MailingListController {
 
@@ -71,15 +72,25 @@ class MailingListController {
             exit;
         }
 
-        $activeSubscribers = MailingList::getActiveSubscribers($listId);
+        $activeSubscribers = MailingList::getActiveSubscribersWithLanguage($listId);
         $activeSubscribersCount = count($activeSubscribers);
+
+        $subscriberLanguageBreakdown = [];
+        foreach ($activeSubscribers as $sub) {
+            $lang = $sub['language'] ?? 'en';
+            $subscriberLanguageBreakdown[$lang] = ($subscriberLanguageBreakdown[$lang] ?? 0) + 1;
+        }
+        arsort($subscriberLanguageBreakdown);
+
         $limits = UsageManager::getUserLimits($userId);
+        $aiLimits = UsageManager::getAiLimits($userId);
 
         require_once __DIR__ . '/../Views/mailing_lists/send.php';
     }
 
     /**
-     * Dispatch an HTML email campaign directly to active subscribers of a mailing list
+     * Dispatch an HTML email campaign directly to active subscribers of a mailing list,
+     * optionally translating/adapting subject and HTML body per subscriber language via AI.
      */
     public function send(int $listId): void {
         if (!isset($_SESSION['user_id'])) {
@@ -104,6 +115,10 @@ class MailingListController {
 
         $subject = trim($_POST['subject'] ?? '');
         $content = trim($_POST['content'] ?? '');
+        $requestedAiTranslation = isset($_POST['ai_translate_by_language']) && $_POST['ai_translate_by_language'] === '1';
+        $useAiTranslation = $requestedAiTranslation
+            && !empty($list['allow_subscriber_language'])
+            && Workspace::can('use_ai_compose');
 
         if ($subject === '' || trim(strip_tags($content, '<img><iframe><hr>')) === '') {
             $_SESSION['error'] = "Subject and email body are required.";
@@ -111,7 +126,7 @@ class MailingListController {
             exit;
         }
 
-        $subscribers = MailingList::getActiveSubscribers($listId);
+        $subscribers = MailingList::getActiveSubscribersWithLanguage($listId);
         $totalRecipients = count($subscribers);
 
         if ($totalRecipients === 0) {
@@ -126,22 +141,51 @@ class MailingListController {
             exit;
         }
 
-        $htmlBody = "<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>" . $content . "</div>";
+        if ($useAiTranslation) {
+            @set_time_limit(300);
+        }
+
+        // Group recipients by preferred language so AI runs at most once per distinct language
+        $groupedByLang = [];
+        foreach ($subscribers as $sub) {
+            $langKey = $useAiTranslation ? (string)($sub['language'] ?? 'en') : 'default';
+            $groupedByLang[$langKey][] = $sub['email'];
+        }
 
         $emailsSentCount = 0;
         $failedCount = 0;
+        $translatedLanguagesCount = 0;
 
-        foreach ($subscribers as $subscriberEmail) {
-            $to = trim((string)$subscriberEmail);
-            if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-                $failedCount++;
-                continue;
+        foreach ($groupedByLang as $langCode => $recipientEmails) {
+            $sendSubject = $subject;
+            $sendContent = $content;
+
+            if ($useAiTranslation && $langCode !== 'default') {
+                if (UsageManager::canGenerateAi($userId)) {
+                    $translation = AiContentService::translateEmailContent($subject, $content, $langCode);
+                    if (!empty($translation['success'])) {
+                        $sendSubject = $translation['subject'];
+                        $sendContent = $translation['html'];
+                        UsageManager::incrementAiUsage($userId, 1);
+                        $translatedLanguagesCount++;
+                    }
+                }
             }
 
-            if (Mailer::send($to, $subject, $htmlBody)) {
-                $emailsSentCount++;
-            } else {
-                $failedCount++;
+            $htmlBody = "<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>" . $sendContent . "</div>";
+
+            foreach ($recipientEmails as $subscriberEmail) {
+                $to = trim((string)$subscriberEmail);
+                if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                    $failedCount++;
+                    continue;
+                }
+
+                if (Mailer::send($to, $sendSubject, $htmlBody)) {
+                    $emailsSentCount++;
+                } else {
+                    $failedCount++;
+                }
             }
         }
 
@@ -149,12 +193,16 @@ class MailingListController {
             UsageManager::incrementEmailUsage($userId, $emailsSentCount);
         }
 
+        $aiSummaryNote = ($useAiTranslation && $translatedLanguagesCount > 0)
+            ? " (AI adapted for {$translatedLanguagesCount} language(s))"
+            : '';
+
         if ($emailsSentCount > 0 && $failedCount === 0) {
-            $_SESSION['success'] = "Email sent successfully to {$emailsSentCount} subscriber(s)!";
+            $_SESSION['success'] = "Email sent successfully to {$emailsSentCount} subscriber(s)!{$aiSummaryNote}";
             header('Location: /mailinglists');
             exit;
         } elseif ($emailsSentCount > 0) {
-            $_SESSION['success'] = "Broadcast completed: {$emailsSentCount} sent, {$failedCount} failed.";
+            $_SESSION['success'] = "Broadcast completed: {$emailsSentCount} sent, {$failedCount} failed.{$aiSummaryNote}";
             header('Location: /mailinglists');
             exit;
         }
@@ -216,6 +264,7 @@ class MailingListController {
 
         $name = trim($_POST['name'] ?? '');
         $requireConfirmation = isset($_POST['require_confirmation']) && $_POST['require_confirmation'] === '1';
+        $allowSubscriberLanguage = isset($_POST['allow_subscriber_language']) && $_POST['allow_subscriber_language'] === '1';
 
         $isPaid = isset($_POST['is_paid']) && $_POST['is_paid'] === '1';
         $paymentGateway = $_POST['payment_gateway'] ?? 'stripe';
@@ -287,7 +336,7 @@ class MailingListController {
             exit;
         }
 
-        MailingList::create($userId, $name, $requireConfirmation, $isPaid, $paymentGateway, $paymentType, $billingPeriod, $price, $currency);
+        MailingList::create($userId, $name, $requireConfirmation, $isPaid, $paymentGateway, $paymentType, $billingPeriod, $price, $currency, $allowSubscriberLanguage);
         $_SESSION['success'] = "Mailing list created successfully!";
 
         header('Location: /mailinglists');
@@ -307,6 +356,7 @@ class MailingListController {
         $listId = (int)($_POST['list_id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
         $requireConfirmation = isset($_POST['require_confirmation']) && $_POST['require_confirmation'] === '1';
+        $allowSubscriberLanguage = isset($_POST['allow_subscriber_language']) && $_POST['allow_subscriber_language'] === '1';
 
         $isPaid = isset($_POST['is_paid']) && $_POST['is_paid'] === '1';
         $paymentGateway = $_POST['payment_gateway'] ?? 'stripe';
@@ -374,7 +424,7 @@ class MailingListController {
             }
         }
 
-        MailingList::update($listId, $userId, $name, $requireConfirmation, $isPaid, $paymentGateway, $paymentType, $billingPeriod, $price, $currency);
+        MailingList::update($listId, $userId, $name, $requireConfirmation, $isPaid, $paymentGateway, $paymentType, $billingPeriod, $price, $currency, $allowSubscriberLanguage);
         $_SESSION['success'] = "Mailing list updated successfully!";
 
         header('Location: /mailinglists');
@@ -411,10 +461,12 @@ class MailingListController {
             die("Mailing list not found.");
         }
 
+        $installedLanguages = Language::getInstalledLanguages();
+
         // Apply optional language override from querystring without altering logged-in session/cookie
         $embedLang = '';
         $requestedLang = trim((string)($_GET['lang'] ?? ''));
-        if ($requestedLang !== '' && in_array($requestedLang, Language::getInstalledLanguages(), true)) {
+        if ($requestedLang !== '' && in_array($requestedLang, $installedLanguages, true)) {
             if (class_exists('TranslatorInstance')) {
                 TranslatorInstance::setLanguage($requestedLang);
             }
@@ -473,6 +525,14 @@ class MailingListController {
                     if ($maxSubscribers > 0 && $currentSubscribers >= $maxSubscribers) {
                         $error = "This mailing list has reached its maximum subscriber limit.";
                     } else {
+                        $subscriberLanguage = 'en';
+                        if (!empty($list['allow_subscriber_language'])) {
+                            $postedLang = strtolower(trim((string)($_POST['subscriber_language'] ?? 'en')));
+                            if ($postedLang !== '' && in_array($postedLang, $installedLanguages, true)) {
+                                $subscriberLanguage = $postedLang;
+                            }
+                        }
+
                         if (!empty($list['is_paid'])) {
                             $listOwner = User::findById($ownerId);
                             $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
@@ -493,7 +553,7 @@ class MailingListController {
                             }
                         } else {
                             $requireConfirmation = (bool)($list['require_confirmation'] ?? false);
-                            $result = MailingList::addSubscriber((int)$list['id'], $email, $requireConfirmation);
+                            $result = MailingList::addSubscriber((int)$list['id'], $email, $requireConfirmation, 'free', null, null, $subscriberLanguage);
 
                             if (is_string($result)) {
                                 $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
