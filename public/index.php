@@ -171,9 +171,10 @@ $router->post('/mailinglists/subscribers/toggle-exclusion', ['MailingListControl
 $router->post('/mailinglists/subscribers/delete', ['MailingListController', 'deleteSubscriber']);
 $router->get('/subscribe/confirm/{token}', ['MailingListController', 'confirm']);
 
-// Public Mailing List Subscription Routes
+// Public Mailing List Subscription & Embed Routes
 $router->get('/subscribe/{hash}', ['MailingListController', 'publicSubscribe']);
 $router->post('/subscribe/{hash}', ['MailingListController', 'publicSubscribe']);
+$router->get('/subscribe/{hash}/embed.js', ['MailingListController', 'embedScript']);
 
 // --- Payment Webhooks and Redirects for Mailing Lists ---
 $router->get('/subscribe/success/{hash}', ['MailingListController', 'paymentSuccess']);
