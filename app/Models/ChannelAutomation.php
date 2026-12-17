@@ -5,7 +5,7 @@ require_once __DIR__ . '/../Core/Database.php';
 class ChannelAutomation {
 
     /**
-     * Ensure database schema has AI caption, only_new_after, and content/duration filter columns on channel_automations table
+     * Ensure database schema has AI caption, only_new_after, target_mailing_lists, and content/duration filter columns on channel_automations table
      */
     private static function ensureAiColumns(): void {
         static $checked = false;
@@ -25,7 +25,8 @@ class ChannelAutomation {
             "ALTER TABLE channel_automations ADD COLUMN yt_max_minutes INT NOT NULL DEFAULT 0",
             "ALTER TABLE channel_automations ADD COLUMN social_media_filter VARCHAR(30) NOT NULL DEFAULT 'all'",
             "ALTER TABLE channel_automations ADD COLUMN filter_hashtags VARCHAR(500) NULL",
-            "ALTER TABLE channel_automations ADD COLUMN filter_match_mode VARCHAR(10) NOT NULL DEFAULT 'any'"
+            "ALTER TABLE channel_automations ADD COLUMN filter_match_mode VARCHAR(10) NOT NULL DEFAULT 'any'",
+            "ALTER TABLE channel_automations ADD COLUMN target_mailing_lists TEXT NULL"
         ];
 
         foreach ($columns as $sql) {
@@ -40,7 +41,7 @@ class ChannelAutomation {
     }
 
     /**
-     * Add a new channel automation rule with AI caption settings, YouTube duration filters and social filters
+     * Add a new channel automation rule with AI caption settings, YouTube duration filters, social filters, and target mailing lists
      */
     public static function add(
         int $userId,
@@ -66,7 +67,8 @@ class ChannelAutomation {
         int $ytMaxMinutes = 0,
         string $socialMediaFilter = 'all',
         ?string $filterHashtags = null,
-        string $filterMatchMode = 'any'
+        string $filterMatchMode = 'any',
+        array $targetMailingLists = []
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
@@ -92,6 +94,7 @@ class ChannelAutomation {
                 source_identifier,
                 source_title,
                 target_accounts,
+                target_mailing_lists,
                 post_interval_hours,
                 only_new_items,
                 only_new_after,
@@ -111,7 +114,7 @@ class ChannelAutomation {
                 ai_detail_level,
                 ai_max_tokens,
                 ai_max_chars
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
         return $stmt->execute([
@@ -121,6 +124,7 @@ class ChannelAutomation {
             $sourceIdentifier,
             $sourceTitle,
             json_encode($targetAccounts),
+            json_encode(array_values(array_map('intval', $targetMailingLists))),
             $intervalHours,
             $onlyNewItems,
             $onlyNewAfter,
@@ -167,7 +171,8 @@ class ChannelAutomation {
         int $ytMaxMinutes = 0,
         string $socialMediaFilter = 'all',
         ?string $filterHashtags = null,
-        string $filterMatchMode = 'any'
+        string $filterMatchMode = 'any',
+        array $targetMailingLists = []
     ): bool {
         self::ensureAiColumns();
         $db = Database::getInstance();
@@ -197,6 +202,7 @@ class ChannelAutomation {
         $stmt = $db->prepare("
             UPDATE channel_automations 
             SET target_accounts = ?,
+                target_mailing_lists = ?,
                 post_interval_hours = ?,
                 only_new_items = ?,
                 only_new_after = ?,
@@ -221,6 +227,7 @@ class ChannelAutomation {
 
         return $stmt->execute([
             json_encode($targetAccounts),
+            json_encode(array_values(array_map('intval', $targetMailingLists))),
             $intervalHours,
             $onlyNewItems,
             $onlyNewAfter,
