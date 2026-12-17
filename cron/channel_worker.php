@@ -7,6 +7,7 @@ if (!defined('BASE_PATH')) {
 require_once BASE_PATH . 'app/Core/Config.php';
 require_once BASE_PATH . 'app/Core/Database.php';
 require_once BASE_PATH . 'app/Models/ChannelAutomation.php';
+require_once BASE_PATH . 'app/Models/MailingList.php';
 require_once BASE_PATH . 'app/Models/UsageManager.php';
 require_once BASE_PATH . 'app/Services/AiContentService.php';
 require_once BASE_PATH . 'app/Services/ChannelSourceService.php';
@@ -583,9 +584,18 @@ foreach ($automations as $auto) {
         continue;
     }
 
-    $targetAccounts = json_decode($auto['target_accounts'], true);
-    if (!is_array($targetAccounts) || empty($targetAccounts)) {
-        echo " - Error: Invalid target accounts.\n";
+    $targetAccounts = json_decode($auto['target_accounts'] ?? '[]', true);
+    if (!is_array($targetAccounts)) {
+        $targetAccounts = [];
+    }
+
+    $targetMailingLists = json_decode($auto['target_mailing_lists'] ?? '[]', true);
+    if (!is_array($targetMailingLists)) {
+        $targetMailingLists = [];
+    }
+
+    if (empty($targetAccounts) && empty($targetMailingLists)) {
+        echo " - Error: Invalid target accounts and mailing lists.\n";
         ChannelAutomation::updateLastChecked($auto['id']);
         continue;
     }
@@ -1252,7 +1262,7 @@ foreach ($automations as $auto) {
 
         $itemHost = parse_url($item['link'], PHP_URL_HOST);
 
-        // Pre-filter eligible target accounts before invoking AI generation
+        // Pre-filter eligible target social accounts before invoking AI generation
         $eligibleAccounts = [];
         foreach ($targetAccounts as $accountId) {
             if (!empty($auto['source_account_id']) && (int)$accountId === (int)$auto['source_account_id']) {
@@ -1296,7 +1306,32 @@ foreach ($automations as $auto) {
             $eligibleAccounts[] = (int)$accountId;
         }
 
-        if (empty($eligibleAccounts)) {
+        // Pre-filter eligible target mailing lists before invoking AI generation
+        $eligibleMailingLists = [];
+        foreach ($targetMailingLists as $rawListId) {
+            $listId = (int)$rawListId;
+            if ($listId <= 0) {
+                continue;
+            }
+
+            $listInfo = MailingList::getById($listId, (int)$auto['user_id']);
+            if (!$listInfo) {
+                continue;
+            }
+
+            if (!$randomRepostEnabled) {
+                $mlSourceLink = 'mailing_list:' . $listId;
+                $checkMlStmt = $db->prepare("SELECT id FROM posts WHERE user_id = ? AND social_account_id IS NULL AND source_link = ? AND content LIKE ?");
+                $checkMlStmt->execute([(int)$auto['user_id'], $mlSourceLink, "%" . $item['link'] . "%"]);
+                if ($checkMlStmt->fetch()) {
+                    continue;
+                }
+            }
+
+            $eligibleMailingLists[] = $listId;
+        }
+
+        if (empty($eligibleAccounts) && empty($eligibleMailingLists)) {
             continue;
         }
 
@@ -1368,6 +1403,53 @@ foreach ($automations as $auto) {
             }
 
             $addedCount++;
+        }
+
+        // Schedule posts targeting selected Mailing Lists
+        if (!empty($eligibleMailingLists)) {
+            $mailDescription = $aiEnabled
+                ? $postContent
+                : (!empty($item['description']) ? (string)$item['description'] : (string)$item['title']);
+
+            $mailPayload = json_encode([
+                'title'       => (string)$item['title'],
+                'description' => $mailDescription,
+                'link'        => (string)$item['link']
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            foreach ($eligibleMailingLists as $listId) {
+                $mlSourceLink = 'mailing_list:' . $listId;
+
+                try {
+                    $insertMlStmt = $db->prepare("
+                        INSERT INTO posts (user_id, social_account_id, content, media_url, media_urls, status, scheduled_for, scheduled_at, source_link, is_rss, is_channel_automation) 
+                        VALUES (?, NULL, ?, ?, ?, 'scheduled', ?, ?, ?, 0, 1)
+                    ");
+                    $insertMlStmt->execute([
+                        $auto['user_id'],
+                        $mailPayload,
+                        $mediaUrlPrimary,
+                        $mediaUrlsJson,
+                        $scheduledDate,
+                        $scheduledDate,
+                        $mlSourceLink
+                    ]);
+                } catch (\PDOException $e) {
+                    $insertMlFallback = $db->prepare("
+                        INSERT INTO posts (user_id, social_account_id, content, status, scheduled_for, scheduled_at, source_link, is_rss) 
+                        VALUES (?, NULL, ?, 'scheduled', ?, ?, ?, 0)
+                    ");
+                    $insertMlFallback->execute([
+                        $auto['user_id'],
+                        $mailPayload,
+                        $scheduledDate,
+                        $scheduledDate,
+                        $mlSourceLink
+                    ]);
+                }
+
+                $addedCount++;
+            }
         }
 
         $currentPublishTime += ($intervalHours * 3600);
