@@ -1,5 +1,6 @@
 <?php // app/Views/mailing_lists/subscribers.php
 if (!isset($_SESSION['user_id'])) exit;
+$showLanguageColumn = !empty($list['allow_subscriber_language']);
 require_once __DIR__ . '/../partials/header.php';
 ?>
 
@@ -43,6 +44,9 @@ require_once __DIR__ . '/../partials/header.php';
                         <thead>
                             <tr>
                                 <th><?= __('table_email') ?></th>
+                                <?php if ($showLanguageColumn): ?>
+                                    <th><?= __('subscriber_language_header') ?></th>
+                                <?php endif; ?>
                                 <th><?= __('payment_status_header') ?></th>
                                 <th><?= __('sending_status_header') ?></th>
                                 <th><?= __('expiration_date_header') ?></th>
@@ -52,12 +56,19 @@ require_once __DIR__ . '/../partials/header.php';
                         <tbody>
                             <?php if (empty($subscribers)): ?>
                                 <tr>
-                                    <td colspan="5" class="text-center text-body-secondary py-4"><?= __('no_subscribers_found') ?></td>
+                                    <td colspan="<?= $showLanguageColumn ? 6 : 5 ?>" class="text-center text-body-secondary py-4"><?= __('no_subscribers_found') ?></td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($subscribers as $sub): ?>
                                     <tr>
                                         <td class="fw-bold text-body-emphasis"><?= htmlspecialchars($sub['email']) ?></td>
+                                        <?php if ($showLanguageColumn): ?>
+                                            <td>
+                                                <span class="badge bg-body-secondary text-body border">
+                                                    <?= strtoupper(htmlspecialchars((string)($sub['language'] ?? 'en'))) ?>
+                                                </span>
+                                            </td>
+                                        <?php endif; ?>
                                         <td>
                                             <?php if ($sub['payment_status'] === 'paid'): ?>
                                                 <span class="badge bg-success d-inline-flex align-items-center gap-1">
