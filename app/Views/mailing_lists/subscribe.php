@@ -1,6 +1,8 @@
 <?php
 // app/Views/mailing_lists/subscribe.php
 
+require_once __DIR__ . '/../../Core/Language.php';
+
 $isEmbed = $isEmbed ?? (isset($_GET['embed']) && $_GET['embed'] === '1');
 $embedTheme = $embedTheme ?? (in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto');
 $embedId = $embedId ?? preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['embed_id'] ?? ''));
@@ -22,6 +24,36 @@ if (class_exists('SystemSetting')) {
 $turnstileEnabled = ($settings['enable_turnstile'] ?? '0') === '1';
 $turnstileSiteKey = $settings['turnstile_site_key'] ?? '';
 $turnstileTheme = ($embedTheme === 'dark' || $embedTheme === 'light') ? $embedTheme : 'auto';
+
+$allowSubscriberLanguage = !empty($list['allow_subscriber_language']);
+$subscriberLangOptions = [];
+$defaultSubscriberLang = 'en';
+if ($allowSubscriberLanguage) {
+    $subscriberLangOptions = Language::getEnabledLanguages();
+    if (!in_array('en', $subscriberLangOptions, true)) {
+        array_unshift($subscriberLangOptions, 'en');
+    }
+    $defaultSubscriberLang = ($embedLang !== '' && in_array($embedLang, $subscriberLangOptions, true)) ? $embedLang : 'en';
+}
+
+$langDisplayNames = [
+    'en' => 'English',
+    'it' => 'Italiano',
+    'es' => 'Español',
+    'fr' => 'Français',
+    'de' => 'Deutsch',
+    'pt' => 'Português',
+    'nl' => 'Nederlands',
+    'pl' => 'Polski',
+    'ru' => 'Русский',
+    'uk' => 'Українська',
+    'ro' => 'Română',
+    'tr' => 'Türkçe',
+    'ar' => 'العربية',
+    'zh' => '中文',
+    'ja' => '日本語',
+    'ko' => '한국어'
+];
 
 // Determine form action and target so paid checkouts escape the iframe cleanly
 $isPaidList = !empty($list['is_paid']);
@@ -117,6 +149,27 @@ if ($isEmbed && $isPaidList) {
                     <div class="mb-3">
                         <input type="email" name="email" class="form-control form-control-lg" placeholder="<?= htmlspecialchars(__('enter_email_address'), ENT_QUOTES, 'UTF-8') ?>" required>
                     </div>
+
+                    <?php if ($allowSubscriberLanguage): ?>
+                        <div class="mb-3 text-start">
+                            <label for="subscriber-language-select" class="form-label small fw-semibold text-body-secondary mb-1 d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-translate"></i> <?= __('preferred_email_language') ?>
+                            </label>
+                            <select name="subscriber_language" id="subscriber-language-select" class="form-select">
+                                <?php foreach ($subscriberLangOptions as $langOpt):
+                                    $codeLower = strtolower((string)$langOpt);
+                                    $label = strtoupper($codeLower);
+                                    if (isset($langDisplayNames[$codeLower])) {
+                                        $label .= ' — ' . $langDisplayNames[$codeLower];
+                                    }
+                                ?>
+                                    <option value="<?= htmlspecialchars($codeLower) ?>" <?= $codeLower === $defaultSubscriberLang ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($label) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
 
                     <?php if ($turnstileEnabled && !empty($turnstileSiteKey)): ?>
                         <div
