@@ -14,6 +14,10 @@ $maxEmails       = (int)($limits['max_emails_per_month'] ?? 0);
 $quotaExceeded   = ($maxEmails <= 0 || ($emailsSent + $activeCount) > $maxEmails);
 $canSend         = ($activeCount > 0 && !$quotaExceeded);
 
+$allowSubscriberLanguage = !empty($list['allow_subscriber_language']);
+$langBreakdown = $subscriberLanguageBreakdown ?? [];
+$aiCreditsBalance = (int)($aiLimits['ai_credits_balance'] ?? 0);
+
 require_once __DIR__ . '/../partials/header.php';
 ?>
 
@@ -145,6 +149,47 @@ require_once __DIR__ . '/../partials/header.php';
                             placeholder="<?= htmlspecialchars(__('email_body_placeholder'), ENT_QUOTES, 'UTF-8') ?>"
                         ></textarea>
                     </div>
+
+                    <?php if ($allowSubscriberLanguage && $canUseAiCompose): ?>
+                        <div class="border rounded p-3 bg-body-tertiary mb-4">
+                            <div class="form-check">
+                                <input
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    name="ai_translate_by_language"
+                                    value="1"
+                                    id="ai-translate-by-language"
+                                    <?= (!$canSend || $aiCreditsBalance <= 0) ? 'disabled' : '' ?>
+                                >
+                                <label class="form-check-label fw-bold text-body-emphasis d-inline-flex align-items-center gap-1" for="ai-translate-by-language">
+                                    <i class="bi bi-translate text-primary"></i> <?= __('ai_translate_subscriber_language') ?>
+                                </label>
+                            </div>
+                            <div class="form-text small text-body-secondary mt-1">
+                                <?= __('ai_translate_subscriber_language_hint') ?>
+                            </div>
+
+                            <?php if (!empty($langBreakdown)): ?>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                    <span class="small fw-semibold text-body-secondary"><?= __('subscriber_languages_detected') ?>:</span>
+                                    <?php foreach ($langBreakdown as $langCode => $langCount): ?>
+                                        <span class="badge bg-body-secondary text-body border">
+                                            <?= strtoupper(htmlspecialchars((string)$langCode)) ?>: <?= (int)$langCount ?>
+                                        </span>
+                                    <?php endforeach; ?>
+                                    <span class="small text-body-secondary ms-auto">
+                                        <?= __('ai_credits_title') ?>: <strong><?= number_format($aiCreditsBalance) ?></strong>
+                                    </span>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($aiCreditsBalance <= 0): ?>
+                                <div class="text-danger small fw-semibold mt-2">
+                                    <i class="bi bi-exclamation-circle me-1"></i><?= __('ai_credit_exhausted_alert') ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <div class="d-flex justify-content-end align-items-center gap-2">
                         <a href="/mailinglists" class="btn btn-outline-secondary">
