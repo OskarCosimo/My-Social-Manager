@@ -4,6 +4,8 @@
 $isEmbed = $isEmbed ?? (isset($_GET['embed']) && $_GET['embed'] === '1');
 $embedTheme = $embedTheme ?? (in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto');
 $embedId = $embedId ?? preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['embed_id'] ?? ''));
+$embedLang = $embedLang ?? '';
+$htmlLang = $embedLang !== '' ? $embedLang : 'en';
 
 if (file_exists(__DIR__ . '/../../Models/SystemSetting.php')) {
     require_once __DIR__ . '/../../Models/SystemSetting.php';
@@ -27,6 +29,9 @@ $formAction = '';
 $formTarget = '';
 if ($isEmbed && $isPaidList) {
     $formAction = '/subscribe/' . rawurlencode($list['public_hash']);
+    if ($embedLang !== '') {
+        $formAction .= '?lang=' . rawurlencode($embedLang);
+    }
     $formTarget = ' target="_top"';
 }
 
@@ -36,7 +41,7 @@ if (!$isEmbed) {
     $initialThemeAttr = ($embedTheme === 'dark' || $embedTheme === 'light') ? $embedTheme : 'light';
 ?>
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="<?= htmlspecialchars($initialThemeAttr) ?>">
+<html lang="<?= htmlspecialchars($htmlLang) ?>" data-bs-theme="<?= htmlspecialchars($initialThemeAttr) ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -115,7 +120,12 @@ if (!$isEmbed) {
                     </div>
 
                     <?php if ($turnstileEnabled && !empty($turnstileSiteKey)): ?>
-                        <div class="cf-turnstile mb-3 d-flex justify-content-center" data-sitekey="<?= htmlspecialchars($turnstileSiteKey) ?>" data-theme="<?= htmlspecialchars($turnstileTheme) ?>"></div>
+                        <div
+                            class="cf-turnstile mb-3 d-flex justify-content-center"
+                            data-sitekey="<?= htmlspecialchars($turnstileSiteKey) ?>"
+                            data-theme="<?= htmlspecialchars($turnstileTheme) ?>"
+                            <?= $embedLang !== '' ? 'data-language="' . htmlspecialchars($embedLang) . '"' : '' ?>
+                        ></div>
                     <?php endif; ?>
 
                     <button type="submit" class="btn btn-primary btn-lg w-100 d-inline-flex align-items-center justify-content-center gap-2">
