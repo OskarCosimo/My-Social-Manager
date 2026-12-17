@@ -17,7 +17,8 @@ class Mailer {
 
     /**
      * Centralized method to send emails
-     * * @param string $to Recipient email address
+     *
+     * @param string $to Recipient email address
      * @param string $subject Email subject
      * @param string $htmlBody Email content in HTML
      * @return bool True on success, False on failure
@@ -25,10 +26,10 @@ class Mailer {
     public static function send(string $to, string $subject, string $htmlBody): bool {
         // Retrieve global mail configurations
         $settings = SystemSetting::getAll();
-        
+
         $method = $settings['mail_method'] ?? 'local';
         $sender = $settings['smtp_sender'] ?? 'noreply@mysocialmanager.com';
-        
+
         if ($method === 'smtp') {
             return self::sendViaSmtp($to, $subject, $htmlBody, $settings, $sender);
         }
@@ -45,6 +46,8 @@ class Mailer {
         try {
             // Server settings
             $mail->isSMTP();
+            $mail->CharSet    = PHPMailer::CHARSET_UTF8;
+            $mail->Encoding   = PHPMailer::ENCODING_QUOTED_PRINTABLE;
             $mail->Host       = $settings['smtp_host'] ?? '';
             $mail->SMTPAuth   = !empty($settings['smtp_user']);
             $mail->Username   = $settings['smtp_user'] ?? '';
@@ -70,7 +73,7 @@ class Mailer {
             $mail->isHTML(true);
             $mail->Subject = $subject;
             $mail->Body    = $htmlBody;
-            $mail->AltBody = strip_tags($htmlBody);
+            $mail->AltBody = html_entity_decode(strip_tags($htmlBody), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
             $mail->send();
             return true;
@@ -85,12 +88,15 @@ class Mailer {
      * Send email using native PHP mail() function
      */
     private static function sendViaLocal(string $to, string $subject, string $htmlBody, string $sender): bool {
+        $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+
         $headers  = "MIME-Version: 1.0\r\n";
         $headers .= "Content-type: text/html; charset=UTF-8\r\n";
+        $headers .= "Content-Transfer-Encoding: 8bit\r\n";
         $headers .= "From: My Social Manager <{$sender}>\r\n";
         $headers .= "Reply-To: {$sender}\r\n";
         $headers .= "X-Mailer: PHP/" . phpversion();
 
-        return mail($to, $subject, $htmlBody, $headers);
+        return mail($to, $encodedSubject, $htmlBody, $headers);
     }
 }
