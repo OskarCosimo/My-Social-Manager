@@ -12,6 +12,7 @@ require_once BASE_PATH . 'app/Models/UsageManager.php';
 require_once BASE_PATH . 'app/Models/MailingList.php';
 require_once BASE_PATH . 'app/Core/Mailer.php';
 require_once BASE_PATH . 'app/Services/MediaFallbackService.php';
+require_once BASE_PATH . 'app/Services/AiContentService.php';
 
 // Allow execution either via CLI or via internal PHP cron runner
 if (php_sapi_name() !== 'cli' && !defined('INTERNAL_CRON_EXEC')) {
@@ -55,7 +56,7 @@ foreach ($posts as $post) {
         echo "Processing post ID [{$post['id']}] for Mailing List [{$listId}]\n";
 
         try {
-            $subscribers = MailingList::getActiveSubscribers($listId);
+            $subscribers = MailingList::getActiveSubscribersWithLanguage($listId);
             $listInfo = MailingList::getById($listId, (int)$post['user_id']);
 
             if (!empty($subscribers)) {
@@ -98,10 +99,39 @@ foreach ($posts as $post) {
 
                 $htmlBody .= "</div>";
 
+                // Group recipients by preferred language when enabled on the mailing list
+                $allowSubscriberLanguage = !empty($listInfo['allow_subscriber_language']);
+                $groupedByLang = [];
+                foreach ($subscribers as $sub) {
+                    $langKey = $allowSubscriberLanguage ? (string)($sub['language'] ?? 'en') : 'default';
+                    $groupedByLang[$langKey][] = $sub['email'];
+                }
+
                 $sentCount = 0;
-                foreach ($subscribers as $subscriberEmail) {
-                    if (Mailer::send($subscriberEmail, $subject, $htmlBody)) {
-                        $sentCount++;
+                foreach ($groupedByLang as $langCode => $recipientEmails) {
+                    $sendSubject = $subject;
+                    $sendHtmlBody = $htmlBody;
+
+                    if ($allowSubscriberLanguage && $langCode !== 'default') {
+                        if (UsageManager::canGenerateAi((int)$post['user_id'])) {
+                            $translation = AiContentService::translateEmailContent($subject, $htmlBody, $langCode);
+                            if (!empty($translation['success'])) {
+                                $sendSubject = $translation['subject'];
+                                $sendHtmlBody = $translation['html'];
+                                UsageManager::incrementAiUsage((int)$post['user_id'], 1);
+                                echo " - AI adapted email for language [{$langCode}] (" . count($recipientEmails) . " recipient(s)).\n";
+                            } else {
+                                echo " - AI translation fallback to default for language [{$langCode}]: " . ($translation['error'] ?? 'Unknown error') . "\n";
+                            }
+                        } else {
+                            echo " - AI credits exhausted; sending default language to [{$langCode}] recipients.\n";
+                        }
+                    }
+
+                    foreach ($recipientEmails as $subscriberEmail) {
+                        if (Mailer::send($subscriberEmail, $sendSubject, $sendHtmlBody)) {
+                            $sentCount++;
+                        }
                     }
                 }
 
