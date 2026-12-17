@@ -387,7 +387,7 @@ require_once __DIR__ . '/../partials/header.php';
                                 </div>
                             </div>
 
-                            <!-- Target Social Accounts -->
+                            <!-- Target Social Accounts & Mailing Lists -->
                             <div class="border-top pt-4">
                                 <div class="d-flex justify-content-between align-items-end mb-3 flex-wrap gap-2">
                                     <label class="form-label fw-bold text-body-secondary small text-uppercase mb-0 d-inline-flex align-items-center gap-1">
@@ -444,6 +444,30 @@ require_once __DIR__ . '/../partials/header.php';
                                                 <?php endforeach; ?>
                                             </tbody>
                                         </table>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if (!empty($mailingLists)): ?>
+                                    <hr class="text-body-secondary opacity-25">
+                                    <div class="mb-4">
+                                        <label class="form-label fw-semibold text-body-secondary d-inline-flex align-items-center gap-1">
+                                            <i class="bi bi-envelope-paper"></i> <?= __('mailing_lists') ?>
+                                        </label>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <?php foreach ($mailingLists as $list): ?>
+                                                <div class="form-check border rounded px-3 py-2 bg-body shadow-sm">
+                                                    <input class="form-check-input" type="checkbox" 
+                                                           name="target_mailing_lists[]" 
+                                                           value="<?= (int)$list['id'] ?>" 
+                                                           id="ml_<?= (int)$list['id'] ?>"
+                                                           <?= $isAutomationLimitReached ? 'disabled' : '' ?>>
+                                                    <label class="form-check-label d-flex align-items-center gap-2 cursor-pointer" for="ml_<?= (int)$list['id'] ?>">
+                                                        <span class="badge bg-warning text-dark">Mailing List</span>
+                                                        <span class="text-body-emphasis"><?= htmlspecialchars($list['name']) ?></span>
+                                                    </label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
                                     </div>
                                 <?php endif; ?>
 
@@ -571,8 +595,9 @@ require_once __DIR__ . '/../partials/header.php';
                                         <td>
                                             <div class="d-flex flex-wrap gap-1">
                                                 <?php 
-                                                $targets = json_decode($auto['target_accounts'], true) ?? [];
-                                                if (!empty($targets)):
+                                                $targets = json_decode($auto['target_accounts'] ?? '[]', true) ?? [];
+                                                $targetLists = json_decode($auto['target_mailing_lists'] ?? '[]', true) ?? [];
+                                                if (!empty($targets) || !empty($targetLists)):
                                                     foreach ($targets as $targetId):
                                                         $accName = "ID: " . $targetId;
                                                         $accPlugin = "";
@@ -591,6 +616,26 @@ require_once __DIR__ . '/../partials/header.php';
                                                         <?php if ($accPlugin): ?>
                                                             <span class="badge bg-secondary ms-1" style="font-size: 0.65em;"><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $accPlugin))) ?></span>
                                                         <?php endif; ?>
+                                                    </span>
+                                                <?php 
+                                                    endforeach;
+                                                    foreach ($targetLists as $listId):
+                                                        $listName = "Mailing List #" . (int)$listId;
+                                                        if (!empty($mailingLists)) {
+                                                            foreach ($mailingLists as $ml) {
+                                                                if ((int)$ml['id'] === (int)$listId) {
+                                                                    $listName = $ml['name'];
+                                                                    break;
+                                                                }
+                                                            }
+                                                        }
+                                                ?>
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-flex align-items-center shadow-sm py-1">
+                                                        <i class="bi bi-envelope-paper me-1"></i>
+                                                        <span class="text-truncate d-inline-block" style="max-width: 110px;">
+                                                            <?= htmlspecialchars($listName) ?>
+                                                        </span>
+                                                        <span class="badge bg-warning text-dark ms-1" style="font-size: 0.65em;">Mailing List</span>
                                                     </span>
                                                 <?php endforeach; else: ?>
                                                     <span class="text-body-secondary small"><?= __('no_target_accounts') ?? 'No target accounts' ?></span>
@@ -819,7 +864,7 @@ require_once __DIR__ . '/../partials/header.php';
                                                             </label>
                                                             <div class="border rounded p-2 bg-body-tertiary" style="max-height: 220px; overflow-y: auto;">
                                                                 <?php 
-                                                                $selectedTargets = json_decode($auto['target_accounts'], true) ?? [];
+                                                                $selectedTargets = json_decode($auto['target_accounts'] ?? '[]', true) ?? [];
                                                                 foreach ($connectedAccounts as $account): 
                                                                     if (!empty($auto['source_account_id']) && (int)$account['id'] === (int)$auto['source_account_id']) continue;
                                                                     $isChecked = in_array((int)$account['id'], array_map('intval', $selectedTargets), true);
@@ -833,6 +878,31 @@ require_once __DIR__ . '/../partials/header.php';
                                                                 <?php endforeach; ?>
                                                             </div>
                                                         </div>
+
+                                                        <!-- Target Mailing Lists Selection -->
+                                                        <?php if (!empty($mailingLists)): ?>
+                                                            <div class="mb-3">
+                                                                <label class="form-label fw-bold text-body d-inline-flex align-items-center gap-1">
+                                                                    <i class="bi bi-envelope-paper"></i> <?= __('mailing_lists') ?>
+                                                                </label>
+                                                                <div class="border rounded p-2 bg-body-tertiary" style="max-height: 180px; overflow-y: auto;">
+                                                                    <?php 
+                                                                    $selectedLists = json_decode($auto['target_mailing_lists'] ?? '[]', true) ?? [];
+                                                                    $selectedListInts = array_map('intval', is_array($selectedLists) ? $selectedLists : []);
+                                                                    foreach ($mailingLists as $list): 
+                                                                        $isListChecked = in_array((int)$list['id'], $selectedListInts, true);
+                                                                    ?>
+                                                                        <div class="form-check mb-1">
+                                                                            <input class="form-check-input" type="checkbox" name="target_mailing_lists[]" value="<?= (int)$list['id'] ?>" id="edit_ml_<?= (int)$auto['id'] ?>_<?= (int)$list['id'] ?>" <?= $isListChecked ? 'checked' : '' ?>>
+                                                                            <label class="form-check-label cursor-pointer text-body d-inline-flex align-items-center gap-2" for="edit_ml_<?= (int)$auto['id'] ?>_<?= (int)$list['id'] ?>">
+                                                                                <span class="badge bg-warning text-dark">Mailing List</span>
+                                                                                <strong><?= htmlspecialchars($list['name']) ?></strong>
+                                                                            </label>
+                                                                        </div>
+                                                                    <?php endforeach; ?>
+                                                                </div>
+                                                            </div>
+                                                        <?php endif; ?>
 
                                                     </div>
 
@@ -1000,7 +1070,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const clearBtn = document.getElementById('clear-accounts-btn');
     if (clearBtn) {
         clearBtn.addEventListener('click', function() {
-            document.querySelectorAll('#add-automation-form input[name="target_accounts[]"]').forEach(cb => {
+            document.querySelectorAll('#add-automation-form input[name="target_accounts[]"], #add-automation-form input[name="target_mailing_lists[]"]').forEach(cb => {
                 cb.checked = false;
             });
         });
