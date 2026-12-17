@@ -20,8 +20,11 @@ $maxEmails      = $limits['max_emails_per_month'] ?? 0;
 $emailsPercent  = getProgressPercent($emailsSent, $maxEmails);
 
 require_once __DIR__ . '/../partials/header.php';
+require_once __DIR__ . '/../../Core/Language.php';
+
 $currentUser = User::findById((int)$_SESSION['user_id']);
 $turnstileEnabled = (SystemSetting::get('enable_turnstile', '0') === '1');
+$enabledLanguages = Language::getEnabledLanguages();
 $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
 $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
 ?>
@@ -259,9 +262,10 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                 $listIdInt = (int)$list['id'];
                 $publicHash = (string)$list['public_hash'];
                 $publicUrl = $baseAppUrl . '/subscribe/' . rawurlencode($publicHash);
-                $embedScriptUrl = $baseAppUrl . '/subscribe/' . rawurlencode($publicHash) . '/embed.js?theme=auto';
+                $embedScriptUrl = $publicUrl . '/embed.js?theme=auto';
                 $widgetSnippet = '<script src="' . $embedScriptUrl . '" async></script>';
-                $btnText = !empty($list['is_paid']) ? __('proceed_to_payment') : __('subscribe_now_btn');
+                $isPaidBool = !empty($list['is_paid']);
+                $btnText = $isPaidBool ? __('proceed_to_payment') : __('subscribe_now_btn');
                 $htmlFormSnippet = '<form action="' . $publicUrl . '" method="POST" target="_blank">' . "\n"
                     . '  <input type="email" name="email" placeholder="' . __('enter_email_address') . '" required>' . "\n"
                     . '  <button type="submit">' . $btnText . '</button>' . "\n"
@@ -278,6 +282,39 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                             </div>
 
                             <div class="modal-body p-4">
+                                <!-- Options Bar: Language & Widget Theme -->
+                                <div class="row g-3 mb-4">
+                                    <div class="col-sm-6">
+                                        <label for="embed_lang_select_<?= $listIdInt ?>" class="form-label small fw-bold text-body-emphasis mb-1 d-inline-flex align-items-center gap-1">
+                                            <i class="bi bi-translate text-primary"></i> <?= __('embed_lang_label') ?>
+                                        </label>
+                                        <select
+                                            id="embed_lang_select_<?= $listIdInt ?>"
+                                            class="form-select form-select-sm"
+                                            onchange="updateEmbedCodes(<?= $listIdInt ?>, <?= htmlspecialchars(json_encode($publicUrl), ENT_QUOTES, 'UTF-8') ?>, <?= $isPaidBool ? 'true' : 'false' ?>);"
+                                        >
+                                            <option value="" selected><?= __('embed_lang_default') ?></option>
+                                            <?php foreach ($enabledLanguages as $langCode): ?>
+                                                <option value="<?= htmlspecialchars($langCode) ?>"><?= strtoupper(htmlspecialchars($langCode)) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label for="embed_theme_select_<?= $listIdInt ?>" class="form-label small fw-bold text-body-emphasis mb-1 d-inline-flex align-items-center gap-1">
+                                            <i class="bi bi-circle-half text-primary"></i> <?= __('embed_theme_label') ?>
+                                        </label>
+                                        <select
+                                            id="embed_theme_select_<?= $listIdInt ?>"
+                                            class="form-select form-select-sm"
+                                            onchange="updateEmbedCodes(<?= $listIdInt ?>, <?= htmlspecialchars(json_encode($publicUrl), ENT_QUOTES, 'UTF-8') ?>, <?= $isPaidBool ? 'true' : 'false' ?>);"
+                                        >
+                                            <option value="auto" selected><?= __('embed_theme_auto') ?></option>
+                                            <option value="light"><?= __('embed_theme_light') ?></option>
+                                            <option value="dark"><?= __('embed_theme_dark') ?></option>
+                                        </select>
+                                    </div>
+                                </div>
+
                                 <!-- Public Link Section -->
                                 <div class="mb-4">
                                     <label for="embed_public_link_<?= $listIdInt ?>" class="form-label fw-bold text-body-emphasis">
@@ -288,7 +325,7 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                                         <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" onclick="copyEmbedField('embed_public_link_<?= $listIdInt ?>', this);">
                                             <i class="bi bi-clipboard"></i> <span><?= __('copy_link') ?></span>
                                         </button>
-                                        <a href="<?= htmlspecialchars($publicUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" title="<?= htmlspecialchars(__('open_link'), ENT_QUOTES, 'UTF-8') ?>">
+                                        <a id="embed_open_link_<?= $listIdInt ?>" href="<?= htmlspecialchars($publicUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" title="<?= htmlspecialchars(__('open_link'), ENT_QUOTES, 'UTF-8') ?>">
                                             <i class="bi bi-box-arrow-up-right"></i>
                                         </a>
                                     </div>
@@ -296,25 +333,9 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
 
                                 <!-- Embed Code Section -->
                                 <div class="border rounded p-3 bg-body-tertiary">
-                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                                        <h6 class="fw-bold text-body-emphasis mb-0 d-inline-flex align-items-center gap-2">
-                                            <i class="bi bi-window-plus text-primary"></i> <?= __('embed_on_website') ?>
-                                        </h6>
-                                        <div class="d-inline-flex align-items-center gap-2">
-                                            <label for="embed_theme_select_<?= $listIdInt ?>" class="small fw-semibold text-body-secondary mb-0">
-                                                <?= __('embed_theme_label') ?>:
-                                            </label>
-                                            <select
-                                                id="embed_theme_select_<?= $listIdInt ?>"
-                                                class="form-select form-select-sm w-auto"
-                                                onchange="updateEmbedWidgetSnippet(<?= $listIdInt ?>, <?= htmlspecialchars(json_encode($baseAppUrl . '/subscribe/' . rawurlencode($publicHash) . '/embed.js'), ENT_QUOTES, 'UTF-8') ?>);"
-                                            >
-                                                <option value="auto" selected><?= __('embed_theme_auto') ?></option>
-                                                <option value="light"><?= __('embed_theme_light') ?></option>
-                                                <option value="dark"><?= __('embed_theme_dark') ?></option>
-                                            </select>
-                                        </div>
-                                    </div>
+                                    <h6 class="fw-bold text-body-emphasis mb-3 d-inline-flex align-items-center gap-2">
+                                        <i class="bi bi-window-plus text-primary"></i> <?= __('embed_on_website') ?>
+                                    </h6>
 
                                     <ul class="nav nav-tabs mb-3" role="tablist">
                                         <li class="nav-item" role="presentation">
@@ -519,14 +540,44 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
         }
     }
 
-    function updateEmbedWidgetSnippet(listId, scriptBaseUrl) {
-        const selectEl = document.getElementById('embed_theme_select_' + listId);
-        const textareaEl = document.getElementById('embed_widget_code_' + listId);
-        if (!selectEl || !textareaEl) {
-            return;
+    function updateEmbedCodes(listId, publicBaseUrl, isPaid) {
+        const langSelect = document.getElementById('embed_lang_select_' + listId);
+        const themeSelect = document.getElementById('embed_theme_select_' + listId);
+        const linkInput = document.getElementById('embed_public_link_' + listId);
+        const openLink = document.getElementById('embed_open_link_' + listId);
+        const widgetTextarea = document.getElementById('embed_widget_code_' + listId);
+        const htmlTextarea = document.getElementById('embed_html_code_' + listId);
+
+        const lang = langSelect ? (langSelect.value || '') : '';
+        const theme = themeSelect ? (themeSelect.value || 'auto') : 'auto';
+
+        const publicUrl = publicBaseUrl + (lang ? '?lang=' + encodeURIComponent(lang) : '');
+        if (linkInput) {
+            linkInput.value = publicUrl;
         }
-        const theme = selectEl.value || 'auto';
-        textareaEl.value = '<script src="' + scriptBaseUrl + '?theme=' + encodeURIComponent(theme) + '" async><\/script>';
+        if (openLink) {
+            openLink.href = publicUrl;
+        }
+
+        if (widgetTextarea) {
+            let scriptUrl = publicBaseUrl + '/embed.js?theme=' + encodeURIComponent(theme);
+            if (lang) {
+                scriptUrl += '&lang=' + encodeURIComponent(lang);
+            }
+            widgetTextarea.value = '<script src="' + scriptUrl + '" async><\/script>';
+        }
+
+        if (htmlTextarea) {
+            const emailPlaceholder = <?= json_encode(__('enter_email_address')) ?>;
+            const submitLabel = isPaid
+                ? <?= json_encode(__('proceed_to_payment')) ?>
+                : <?= json_encode(__('subscribe_now_btn')) ?>;
+
+            htmlTextarea.value = '<form action="' + publicUrl + '" method="POST" target="_blank">\n'
+                + '  <input type="email" name="email" placeholder="' + emailPlaceholder + '" required>\n'
+                + '  <button type="submit">' + submitLabel + '</button>\n'
+                + '</form>';
+        }
     }
 
     function copyEmbedField(elementId, buttonEl) {
