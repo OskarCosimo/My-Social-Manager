@@ -107,7 +107,7 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                     <i class="bi bi-plus-circle text-primary"></i> <?= __('create_new_list') ?>
                 </h5>
                 <form action="/mailinglists/store" method="POST" id="createListForm">
-                    <div class="row g-3 align-items-end mb-3">
+                    <div class="row g-3 align-items-start mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold text-body-emphasis"><?= __('list_name_field') ?></label>
                             <input type="text" name="name" class="form-control" placeholder="<?= __('list_name_placeholder') ?>" required <?= $isListLimitReached ? 'disabled' : '' ?>>
@@ -117,6 +117,12 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                                 <input class="form-check-input" type="checkbox" name="require_confirmation" value="1" id="requireConfirmation" <?= $isListLimitReached ? 'disabled' : '' ?>>
                                 <label class="form-check-label small text-body-emphasis" for="requireConfirmation">
                                     <?= __('require_double_optin') ?>
+                                </label>
+                            </div>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" name="allow_subscriber_language" value="1" id="allowSubscriberLanguage" <?= $isListLimitReached ? 'disabled' : '' ?>>
+                                <label class="form-check-label small text-body-emphasis" for="allowSubscriberLanguage">
+                                    <?= __('allow_subscriber_language_label') ?>
                                 </label>
                             </div>
                         </div>
@@ -408,7 +414,7 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                                 </div>
 
                                 <div class="modal-body p-4">
-                                    <div class="row g-3 align-items-end mb-3">
+                                    <div class="row g-3 align-items-start mb-3">
                                         <div class="col-md-6">
                                             <label class="form-label fw-bold text-body-emphasis"><?= __('list_name_field') ?></label>
                                             <input type="text" name="name" class="form-control" value="<?= htmlspecialchars($list['name']) ?>" required>
@@ -418,6 +424,12 @@ $baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
                                                 <input class="form-check-input" type="checkbox" name="require_confirmation" value="1" id="edit_req_confirm_<?= (int)$list['id'] ?>" <?= !empty($list['require_confirmation']) ? 'checked' : '' ?>>
                                                 <label class="form-check-label small text-body-emphasis" for="edit_req_confirm_<?= (int)$list['id'] ?>">
                                                     <?= __('require_double_optin') ?>
+                                                </label>
+                                            </div>
+                                            <div class="form-check mt-2">
+                                                <input class="form-check-input" type="checkbox" name="allow_subscriber_language" value="1" id="edit_allow_sub_lang_<?= (int)$list['id'] ?>" <?= !empty($list['allow_subscriber_language']) ? 'checked' : '' ?>>
+                                                <label class="form-check-label small text-body-emphasis" for="edit_allow_sub_lang_<?= (int)$list['id'] ?>">
+                                                    <?= __('allow_subscriber_language_label') ?>
                                                 </label>
                                             </div>
                                         </div>
