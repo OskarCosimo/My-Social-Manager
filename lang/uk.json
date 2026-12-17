@@ -943,8 +943,8 @@
     "media_filter_text_only": "Текст тільки (виключає медіа)",
     "filter_hashtags_label": "Фільтри на Hashtags",
     "filter_match_mode_label": "Режим матчу",
-    "match_any": "Матч ANY",
-    "match_all": "ВСІХ",
+    "match_any": "Матч принаймні один",
+    "match_all": "Всі",
     "youtube_filters_title": "YouTube Content & Тривалість фільтри",
     "youtube_shorts_no_duration_hint": "Тривалість фільтрування застосовується до довгих відео; Шорти вже обмежені коротким вертикальним форматом.",
     "embed_and_link_header": "Поділитися і вбудувати",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Увімкнення анти-ботів Cloudflare. Користувачі, які подають звичайну форму HTML, будуть переадресовані на сторінку підписки для завершення перевірки, в той час як Відповідальний Widget сканує його в режимі онлайн.",
     "copy_code": "Поштовий індекс",
     "copied_btn": "Про нас!",
-    "open_link": "Контакти"
+    "open_link": "Контакти",
+    "allow_subscriber_language_label": "Дозволити абонентам вибрати свою бажану мову електронної пошти (за замовчуванням: англійська)",
+    "preferred_email_language": "Попередня мова електронної пошти",
+    "ai_translate_subscriber_language": "Переклад і адаптація електронної пошти в кращу мову абонента за допомогою AI",
+    "ai_translate_subscriber_language_hint": "АІ переводить суб’єкт і HTML тіло один раз на певну мову підписників (1 АІ кредит на мову). Текст вже в цільовій мові зберігається незмінно.",
+    "subscriber_languages_detected": "Активні мови абонента",
+    "subscriber_language_header": "Українська"
 }

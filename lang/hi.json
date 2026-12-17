@@ -943,7 +943,7 @@
     "media_filter_text_only": "केवल पाठ (Exclude media)",
     "filter_hashtags_label": "हैशटैग द्वारा फ़िल्टर",
     "filter_match_mode_label": "मैच मोड",
-    "match_any": "मैच ANY",
+    "match_any": "कम से कम एक मैच",
     "match_all": "सभी मैच",
     "youtube_filters_title": "यूट्यूब सामग्री और अवधि फ़िल्टर",
     "youtube_shorts_no_duration_hint": "अवधि फ़िल्टरिंग लंबे वीडियो पर लागू होती है; शॉर्ट्स पहले से ही लघु ऊर्ध्वाधर प्रारूप तक सीमित होते हैं।.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "क्लाउडफ्लेयर टर्नस्टाइल एंटी-बॉट सुरक्षा सक्षम है। उपयोगकर्ता सादे एचटीएमएल फॉर्म को प्रस्तुत करने के लिए सदस्यता पृष्ठ पर पुनर्निर्देशित किया जाएगा, जबकि उत्तरदायी विजेट इसे इनलाइन संभालती है।.",
     "copy_code": "कॉपी कोड",
     "copied_btn": "Copied!",
-    "open_link": "ओपन लिंक"
+    "open_link": "ओपन लिंक",
+    "allow_subscriber_language_label": "ग्राहकों को अपनी पसंदीदा ईमेल भाषा चुनने की अनुमति दें (डिफ़ॉल्ट: अंग्रेजी)",
+    "preferred_email_language": "पसंदीदा ईमेल भाषा",
+    "ai_translate_subscriber_language": "एआई का उपयोग करके प्रत्येक ग्राहक की पसंदीदा भाषा में ईमेल का अनुवाद और अनुकूलन करें",
+    "ai_translate_subscriber_language_hint": "एआई विषय और एचटीएमएल शरीर को एक बार प्रति विशिष्ट ग्राहक भाषा (1 AI क्रेडिट प्रति भाषा) का अनुवाद करता है। पहले से ही लक्ष्य भाषा में पाठ को अपरिवर्तित रखा गया है।.",
+    "subscriber_languages_detected": "सक्रिय ग्राहक भाषा",
+    "subscriber_language_header": "भाषा"
 }

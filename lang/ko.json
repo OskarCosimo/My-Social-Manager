@@ -943,7 +943,7 @@
     "media_filter_text_only": "Text Only (미디어 제외)",
     "filter_hashtags_label": "필터 로 Hashtags",
     "filter_match_mode_label": "일치 형태",
-    "match_any": "경기 ANY",
+    "match_any": "적어도 1 경기",
     "match_all": "모두 일치",
     "youtube_filters_title": "YouTube 콘텐츠 및 기간 필터",
     "youtube_shorts_no_duration_hint": "기간 필터링은 긴 비디오에 적용; 짧은 수직 형식으로 이미 제한됩니다.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare 십자형 회전식 문 방지가 활성화되었습니다. 일반 HTML 양식을 제출하면 구독 페이지로 리디렉션됩니다.",
     "copy_code": "복사 코드",
     "copied_btn": "뚱 베어!",
-    "open_link": "링크 열기"
+    "open_link": "링크 열기",
+    "allow_subscriber_language_label": "가입자가 선호하는 이메일 언어를 선택하도록 허용 (기본: 영어)",
+    "preferred_email_language": "Preferred 이메일 언어",
+    "ai_translate_subscriber_language": "AI를 사용하여 각 가입자의 선호하는 언어로 번역 및 적응",
+    "ai_translate_subscriber_language_hint": "AI는 다른 가입자 언어 당 한 번 주제와 HTML 바디를 번역합니다 (1 언어 당 AI 크레딧). 이미 대상 언어에서 텍스트는 변경되지 않습니다.",
+    "subscriber_languages_detected": "Active 가입자 언어",
+    "subscriber_language_header": "한국어"
 }

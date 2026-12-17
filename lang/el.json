@@ -943,7 +943,7 @@
     "media_filter_text_only": "Μόνο κείμενο (Αποκλείστε τα μέσα)",
     "filter_hashtags_label": "Φίλτρο από Hashtags",
     "filter_match_mode_label": "Λειτουργία ταιριάσματος",
-    "match_any": "Ταίριασμα οποιουδήποτε",
+    "match_any": "Ταιριάζουν με τουλάχιστον ένα",
     "match_all": "Ταίριασμα όλων",
     "youtube_filters_title": "Φίλτρα περιεχομένου & διάρκειας YouTube",
     "youtube_shorts_no_duration_hint": "Το φιλτράρισμα διάρκειας ισχύει για μεγάλα βίντεο.Τα σορτς περιορίζονται ήδη σε μικρή κάθετη μορφή.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Το Cloudflare Turnstile anti-bot προστασίας είναι ενεργοποιημένο. Οι χρήστες που υποβάλλουν την απλή φόρμα HTML θα ανακατευθύνονται στη σελίδα συνδρομής για την πλήρη επαλήθευση, ενώ το Responsive Widget το χειρίζεται inline.",
     "copy_code": "Αντιγραφή κώδικα",
     "copied_btn": "Αντιγραφή!",
-    "open_link": "Άνοιγμα δεσμού"
+    "open_link": "Άνοιγμα δεσμού",
+    "allow_subscriber_language_label": "Επίτρεψε στους συνδρομητές να επιλέξουν την προτιμώμενη γλώσσα email τους (προκαθορισμένο: Αγγλικά)",
+    "preferred_email_language": "Προτιμώμενη γλώσσα ηλεκτρονικού ταχυδρομείου",
+    "ai_translate_subscriber_language": "Μετάφρασε και προσάρμοσε το email στην προτιμώμενη γλώσσα του κάθε συνδρομητή χρησιμοποιώντας AI",
+    "ai_translate_subscriber_language_hint": "Η AI μεταφράζει το υποκείμενο και το σώμα HTML μία φορά ανά διακριτή γλώσσα συνδρομητών (1 AI πίστωση ανά γλώσσα). Το κείμενο ήδη στη γλώσσα προορισμού διατηρείται αμετάβλητο.",
+    "subscriber_languages_detected": "Ενεργές γλώσσες συνδρομητών",
+    "subscriber_language_header": "Γλώσσα"
 }

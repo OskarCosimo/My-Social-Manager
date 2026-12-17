@@ -964,5 +964,11 @@
   "embed_html_turnstile_note": "Cloudflare Turnstile anti-bot protection is enabled. Users submitting the plain HTML form will be redirected to the subscription page to complete verification, whereas the Responsive Widget handles it inline.",
   "copy_code": "Copy Code",
   "copied_btn": "Copied!",
-  "open_link": "Open Link"
+  "open_link": "Open Link",
+  "allow_subscriber_language_label": "Allow subscribers to choose their preferred email language (default: English)",
+  "preferred_email_language": "Preferred email language",
+  "ai_translate_subscriber_language": "Translate and adapt email into each subscriber's preferred language using AI",
+  "ai_translate_subscriber_language_hint": "The AI translates the subject and HTML body once per distinct subscriber language (1 AI credit per language). Text already in the target language is kept unchanged.",
+  "subscriber_languages_detected": "Active subscriber languages",
+  "subscriber_language_header": "Language"
 }

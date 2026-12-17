@@ -943,8 +943,8 @@
     "media_filter_text_only": "Somente texto (Excluir mídia)",
     "filter_hashtags_label": "Filtro por Hashtags",
     "filter_match_mode_label": "Modo de Corresponder",
-    "match_any": "Corresponder a Any",
-    "match_all": "Corresponder a TODOS",
+    "match_any": "Corresponder pelo menos a um",
+    "match_all": "Coincidir com tudo",
     "youtube_filters_title": "Filtros de Conteúdo e Duração do YouTube",
     "youtube_shorts_no_duration_hint": "Filtragem de duração aplica-se a vídeos longos; Shorts já estão limitados a formato vertical curto.",
     "embed_and_link_header": "Partilhar & Incorporar",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Proteção anti-bots Turnstile está habilitada. Os usuários que enviarem o formulário HTML simples serão redirecionados para a página de assinatura para verificação completa, enquanto o Widget Responsivo lida com ele em linha.",
     "copy_code": "Copiar o Código",
     "copied_btn": "Entendido!",
-    "open_link": "Abrir a Ligação"
+    "open_link": "Abrir a Ligação",
+    "allow_subscriber_language_label": "Permitir que os assinantes escolham seu idioma de e-mail preferido (padrão: Português)",
+    "preferred_email_language": "Língua de e- mail preferida",
+    "ai_translate_subscriber_language": "Traduzir e adaptar e-mail para o idioma preferido de cada assinante usando IA",
+    "ai_translate_subscriber_language_hint": "A IA traduz o assunto e o corpo HTML uma vez por língua de assinante distinta (1 AI crédito por idioma). O texto já na língua alvo é mantido inalterado.",
+    "subscriber_languages_detected": "Línguas de assinante activas",
+    "subscriber_language_header": "Língua"
 }

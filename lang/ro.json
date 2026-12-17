@@ -943,8 +943,8 @@
     "media_filter_text_only": "Numai text (Excludeți mediile)",
     "filter_hashtags_label": "Filtru de hashtags",
     "filter_match_mode_label": "Mod potrivire",
-    "match_any": "Se potriveşte cu oricare",
-    "match_all": "Potrivire ALL",
+    "match_any": "Meci de cel puțin unul",
+    "match_all": "Potrivire toate",
     "youtube_filters_title": "Filtru conținut și durată YouTube",
     "youtube_shorts_no_duration_hint": "Filtrarea duratei se aplică videoclipurilor lungi; Shorts sunt deja limitate la format vertical scurt.",
     "embed_and_link_header": "& Încorporează",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Este activată protecția anti-robot a turnstilei Cloudflare. Utilizatorii care transmit formularul simplu HTML vor fi redirecționați către pagina de abonament pentru a finaliza verificarea, în timp ce Widget responsabil se ocupă de acesta în linie.",
     "copy_code": "Copiază codul",
     "copied_btn": "Copiat!",
-    "open_link": "Deschide legătura"
+    "open_link": "Deschide legătura",
+    "allow_subscriber_language_label": "Permite abonaților să aleagă limba lor preferată de e-mail (default: English)",
+    "preferred_email_language": "Limba de e-mail preferată",
+    "ai_translate_subscriber_language": "Traduceți și adaptați e-mailul în limba preferată a fiecărui abonat folosind AI",
+    "ai_translate_subscriber_language_hint": "AI traduce subiectul și corpul HTML o dată pe limbă abonată distinctă (1 credit AI pe limbă). Textul deja în limba țintă este păstrat neschimbat.",
+    "subscriber_languages_detected": "Limbi abonate active",
+    "subscriber_language_header": "Limba"
 }

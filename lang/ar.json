@@ -943,7 +943,7 @@
     "media_filter_text_only": "النص فقط (باستثناء وسائط الإعلام)",
     "filter_hashtags_label": "فيلم (هاشتاغ)",
     "filter_match_mode_label": "Match Mode",
-    "match_any": "ماتش آني",
+    "match_any": "على الأقل واحد",
     "match_all": "تطابق كل شيء",
     "youtube_filters_title": "مرشحون من طراز YouTube Content",
     "youtube_shorts_no_duration_hint": "وتنطبق عملية تصفية المدة على أشرطة فيديو طويلة؛ وتقتصر فترات القصور بالفعل على النموذج الرأسي القصير.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "مكّن كلودفلور تيرنستايل من الحماية ضد القفازات. وسيعاد توجيه المستعملين الذين يقدمون استمارة HTML إلى صفحة الاشتراك للتحقق الكامل، في حين يتعامل نظام \" Responsive Widget \" مع ذلك.",
     "copy_code": "نسخة",
     "copied_btn": "!",
-    "open_link": "Open Link"
+    "open_link": "Open Link",
+    "allow_subscriber_language_label": "السماح للمشتركين باختيار لغتهم البريدية المفضلة (العجز: الانكليزية)",
+    "preferred_email_language": "لغة البريد الإلكتروني المفضلة",
+    "ai_translate_subscriber_language": "ترجمة وتعديل البريد الإلكتروني إلى اللغة المفضلة لكل مشترك",
+    "ai_translate_subscriber_language_hint": "وتترجم منظمة العفو الدولية هذا الموضوع وهيئة \" HTML \" مرة واحدة لكل لغة مشتركة متميزة (إئتمان من منظمة العفو الدولية لكل لغة). ويظل النص باللغة المستهدفة دون تغيير.",
+    "subscriber_languages_detected": "لغات المشتركين النشطين",
+    "subscriber_language_header": "اللغة"
 }

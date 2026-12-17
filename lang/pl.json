@@ -943,7 +943,7 @@
     "media_filter_text_only": "Tylko tekst (z wyłączeniem mediów)",
     "filter_hashtags_label": "Filtruj według hashtagów",
     "filter_match_mode_label": "Tryb dopasowania",
-    "match_any": "Dopasuj dowolny",
+    "match_any": "Dopasuj co najmniej jeden",
     "match_all": "Dopasuj wszystkie",
     "youtube_filters_title": "Filtry treści i czasu trwania YouTube",
     "youtube_shorts_no_duration_hint": "Filtrowanie czasu trwania dotyczy długich filmów wideo; Skróty są już ograniczone do krótkiego formatu pionowego.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Chmura Turnstile anty-bot ochrony jest włączona. Użytkownicy przedkładający zwykły formularz HTML zostaną przekierowani na stronę subskrypcji do pełnej weryfikacji, podczas gdy Responsive Widget obsługuje go w linii.",
     "copy_code": "Kopiuj kod",
     "copied_btn": "Kopiuję!",
-    "open_link": "Otwórz odnośnik"
+    "open_link": "Otwórz odnośnik",
+    "allow_subscriber_language_label": "Pozwól abonentom wybrać preferowany język e-mail (domyślnie: angielski)",
+    "preferred_email_language": "Preferowany język e-mail",
+    "ai_translate_subscriber_language": "Przetłumacz i dostosuj e-mail do preferowanego języka każdego abonenta za pomocą AI",
+    "ai_translate_subscriber_language_hint": "AI przekłada obiekt i ciało HTML raz na odrębny język abonenta (1 AI kredyt na język). Tekst już w języku docelowym pozostaje niezmieniony.",
+    "subscriber_languages_detected": "Aktywne języki abonentów",
+    "subscriber_language_header": "Język"
 }

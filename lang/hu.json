@@ -943,8 +943,8 @@
     "media_filter_text_only": "Csak szöveg (a média kivételével)",
     "filter_hashtags_label": "Szűrő: hashtags",
     "filter_match_mode_label": "Gyufa mód",
-    "match_any": "MÁSODIK RÉSZ",
-    "match_all": "ALL",
+    "match_any": "Egyezik legalább egy",
+    "match_all": "Match all",
     "youtube_filters_title": "YouTube tartalom és időtartam szűrők",
     "youtube_shorts_no_duration_hint": "Időtartam szűrés vonatkozik a hosszú videók; Shorts már csak a rövid függőleges formátum.",
     "embed_and_link_header": "Megosztás",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Felhőkitörés Turnstile anti-bot védelem engedélyezett. Az egyszerű HTML-űrlapot benyújtó felhasználók átirányítják az előfizetői oldalra, hogy teljes ellenőrzést végezzenek rajta, míg a válaszadó Widget azt inline-on kezeli.",
     "copy_code": "Kód másolása",
     "copied_btn": "Másolat!",
-    "open_link": "Link megnyitása"
+    "open_link": "Link megnyitása",
+    "allow_subscriber_language_label": "Lehetővé teszi az előfizetők számára, hogy válasszanak e-mail nyelvet (alapértelmezett: angol)",
+    "preferred_email_language": "A javasolt e-mail nyelv",
+    "ai_translate_subscriber_language": "Az e-mail lefordítása és adaptálása az egyes előfizetők kedvenc nyelvére MI használatával",
+    "ai_translate_subscriber_language_hint": "A MI lefordítja a tantárgyat és a HTML-t külön előfizetői nyelvenként (1 AI kredit nyelvenként). A szöveg már a célnyelven változatlan marad.",
+    "subscriber_languages_detected": "Aktív előfizetői nyelvek",
+    "subscriber_language_header": "Nyelv"
 }

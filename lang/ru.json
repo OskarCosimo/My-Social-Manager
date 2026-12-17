@@ -943,8 +943,8 @@
     "media_filter_text_only": "Только текст (исключая медиа)",
     "filter_hashtags_label": "Фильтр от Hashtags",
     "filter_match_mode_label": "Режим матча",
-    "match_any": "Любые матчи",
-    "match_all": "Совпадение всех",
+    "match_any": "Сопоставить хотя бы один",
+    "match_all": "Сопоставить все",
     "youtube_filters_title": "Фильтры YouTube Content & Duration",
     "youtube_shorts_no_duration_hint": "Продолжительность фильтрации распространяется на длинные видеоролики; Шорты уже ограничены коротким вертикальным форматом.",
     "embed_and_link_header": "Обсуждение Share & Embed",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Включена защита Cloudflare Turnstile от ботов. Пользователи, отправляющие простую форму HTML, будут перенаправлены на страницу подписки для полной проверки, в то время как Responsive Widget обрабатывает ее в режиме онлайн.",
     "copy_code": "Код копирования",
     "copied_btn": "Копирован!",
-    "open_link": "Открытая ссылка"
+    "open_link": "Открытая ссылка",
+    "allow_subscriber_language_label": "Разрешить подписчикам выбирать предпочитаемый язык электронной почты (по умолчанию: английский)",
+    "preferred_email_language": "Предпочтительный язык электронной почты",
+    "ai_translate_subscriber_language": "Перевод и адаптация электронной почты на предпочтительный язык каждого абонента с использованием ИИ",
+    "ai_translate_subscriber_language_hint": "ИИ переводит объект и тело HTML один раз на отдельный язык абонента (1 кредит ИИ на язык). Текст на целевом языке остается неизменным.",
+    "subscriber_languages_detected": "Активные абонентские языки",
+    "subscriber_language_header": "Язык языка"
 }

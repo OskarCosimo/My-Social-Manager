@@ -943,8 +943,8 @@
     "media_filter_text_only": "テキストのみ(メディアを除く)",
     "filter_hashtags_label": "ハッシュタグによるフィルタ",
     "filter_match_mode_label": "マッチモード",
-    "match_any": "マッチ・アニー",
-    "match_all": "マッチALL",
+    "match_any": "少なくとも1つマッチ",
+    "match_all": "すべてのマッチ",
     "youtube_filters_title": "YouTubeコンテンツと期間フィルター",
     "youtube_shorts_no_duration_hint": "期間のフィルタリングは、長いビデオに適用されます。 ショートパンツは、すでに短い垂直フォーマットに限定されています.",
     "embed_and_link_header": "シェア&エンベッド",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflareの回転木戸の反ボット保護は有効です。 プレーンHTMLフォームを提出したユーザーは、サブスクリプションページにリダイレクトされ、Responsive Widgetがインライン処理されます.",
     "copy_code": "コピーコード",
     "copied_btn": "コピッド!",
-    "open_link": "オープンリンク"
+    "open_link": "オープンリンク",
+    "allow_subscriber_language_label": "加入者が希望するメール言語を選択することを可能にします(デフォルト:英語)",
+    "preferred_email_language": "優先メール言語",
+    "ai_translate_subscriber_language": "電子メールをAIを使用して各加入者の優先言語に翻訳し、適応させる",
+    "ai_translate_subscriber_language_hint": "AIは、別の加入者言語(1言語あたりAIクレジット)ごとに、被写体とHTML体を翻訳します。 対象となる言語のテキストは変更されずに保存されます.",
+    "subscriber_languages_detected": "アクティブな加入者言語",
+    "subscriber_language_header": "日本語 English"
 }

@@ -943,8 +943,8 @@
     "media_filter_text_only": "Texte seulement (à l'exclusion des médias)",
     "filter_hashtags_label": "Filtrer par Hashtags",
     "filter_match_mode_label": "Mode de correspondance",
-    "match_any": "Tout correspond à",
-    "match_all": "Tout correspond",
+    "match_any": "Faire correspondre au moins un",
+    "match_all": "Tout correspondre",
     "youtube_filters_title": "Contenu et durée YouTube Filtres",
     "youtube_shorts_no_duration_hint": "Le filtrage de durée s'applique aux vidéos longues; les courts sont déjà limités au format vertical court.",
     "embed_and_link_header": "Partager & Intégrer",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare La protection anti-bots est activée. Les utilisateurs qui soumettent le formulaire HTML simple seront redirigés vers la page d'abonnement pour effectuer la vérification, alors que le Widget Responsive le gère en ligne.",
     "copy_code": "Copier le code",
     "copied_btn": "Copié !",
-    "open_link": "Ouvrir le lien"
+    "open_link": "Ouvrir le lien",
+    "allow_subscriber_language_label": "Permettre aux abonnés de choisir leur langue de messagerie préférée (par défaut: anglais)",
+    "preferred_email_language": "Langue de courriel préférée",
+    "ai_translate_subscriber_language": "Traduire et adapter les courriels dans la langue préférée de chaque abonné en utilisant l'IA",
+    "ai_translate_subscriber_language_hint": "L'IA traduit le sujet et le corps HTML une fois par langue d'abonné distincte (1 crédit AI par langue). Le texte déjà dans la langue cible reste inchangé.",
+    "subscriber_languages_detected": "Langues actives des abonnés",
+    "subscriber_language_header": "Langue"
 }

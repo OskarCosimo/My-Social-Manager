@@ -943,8 +943,8 @@
     "media_filter_text_only": "Alleen tekst (exclusief media)",
     "filter_hashtags_label": "Filteren op Hashtags",
     "filter_match_mode_label": "Matchmodus",
-    "match_any": "Komt overeen",
-    "match_all": "ALL",
+    "match_any": "Match ten minste één",
+    "match_all": "Alles overeenkomen",
     "youtube_filters_title": "YouTube-inhoud en duurfilters",
     "youtube_shorts_no_duration_hint": "Duurfiltering is van toepassing op lange video's; shorts zijn al beperkt tot kort verticaal formaat.",
     "embed_and_link_header": "Delen & Insluiten",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Turnstile anti-bot bescherming is ingeschakeld. Gebruikers die het gewone HTML-formulier indienen, worden doorgestuurd naar de abonnementspagina om de verificatie te voltooien, terwijl de Responsive Widget het inline behandelt.",
     "copy_code": "Code kopiëren",
     "copied_btn": "Gecopieerd!",
-    "open_link": "Verwijzing openen"
+    "open_link": "Verwijzing openen",
+    "allow_subscriber_language_label": "Laat abonnees hun voorkeurstaal kiezen (standaard: Engels)",
+    "preferred_email_language": "Voorkeur voor e-mailtaal",
+    "ai_translate_subscriber_language": "Vertalen en aanpassen van e-mail in de voorkeurstaal van elke abonnee met behulp van AI",
+    "ai_translate_subscriber_language_hint": "De AI vertaalt het onderwerp en het HTML-lichaam eenmaal per afzonderlijke abonneetaal (1 AI-krediet per taal). Tekst die al in de doeltaal staat wordt ongewijzigd gehouden.",
+    "subscriber_languages_detected": "Actieve abonneetalen",
+    "subscriber_language_header": "Taal"
 }

@@ -943,8 +943,8 @@
     "media_filter_text_only": "Pouze text (bez médií)",
     "filter_hashtags_label": "Filtr pomocí Hashtagů",
     "filter_match_mode_label": "Režim shody",
-    "match_any": "Shoda",
-    "match_all": "Srovnat vše",
+    "match_any": "Srovnat alespoň jeden",
+    "match_all": "Srovnat všechny",
     "youtube_filters_title": "Obsah a trvání filtrů na YouTube",
     "youtube_shorts_no_duration_hint": "Filtrace doby trvání se vztahuje na dlouhá videa; zkratky jsou již omezeny na krátký vertikální formát.",
     "embed_and_link_header": "Sdílet & vložit",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Je povolena ochrana proti mrakům. Uživatelé, kteří podávají jednoduchý HTML formulář, budou přesměrováni na stránku s předplacením, aby dokončili ověření, zatímco Responsive Widget jej ovládá inline.",
     "copy_code": "Kopírování",
     "copied_btn": "Rozumím!",
-    "open_link": "Otevřít odkaz"
+    "open_link": "Otevřít odkaz",
+    "allow_subscriber_language_label": "Povolit předplatitelům zvolit jejich preferovaný e-mailový jazyk (výchozí: anglicky)",
+    "preferred_email_language": "Preferovaný e-mailový jazyk",
+    "ai_translate_subscriber_language": "Přeložit a přizpůsobit e-mail do každého předaného jazyka pomocí AI",
+    "ai_translate_subscriber_language_hint": "AI překládá subjekt a HTML orgán jednou za odlišný jazyk účastníka (1 AI úvěr za jazyk). Text již v cílovém jazyce zůstává nezměněn.",
+    "subscriber_languages_detected": "Aktivní jazyky účastníků",
+    "subscriber_language_header": "Jazyk"
 }

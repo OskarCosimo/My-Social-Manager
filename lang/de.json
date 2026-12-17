@@ -943,8 +943,8 @@
     "media_filter_text_only": "Nur Text (Exclude Media)",
     "filter_hashtags_label": "Filter nach Hashtags",
     "filter_match_mode_label": "Spielmodus",
-    "match_any": "Matching",
-    "match_all": "Match ALL",
+    "match_any": "Mindestens ein Match",
+    "match_all": "Alle anzeigen",
     "youtube_filters_title": "YouTube Inhalt und Dauerfilter",
     "youtube_shorts_no_duration_hint": "Dauerfilterung gilt für lange Videos; Shorts sind bereits auf kurzes vertikales Format beschränkt.",
     "embed_and_link_header": "Teilen und Einbetten",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Turnstile Anti-Bot-Schutz ist aktiviert. Benutzer, die das einfache HTML-Formular einreichen, werden zur vollständigen Verifikation auf die Abonnementseite umgeleitet, während das Responsive Widget es inline behandelt.",
     "copy_code": "Kopie des Codes",
     "copied_btn": "Copied!",
-    "open_link": "Open Link"
+    "open_link": "Open Link",
+    "allow_subscriber_language_label": "Erlauben Sie Abonnenten, ihre bevorzugte E-Mail-Sprache zu wählen (Standard: Englisch)",
+    "preferred_email_language": "Bevorzugte E-Mail-Sprache",
+    "ai_translate_subscriber_language": "Übersetzen und anpassen Sie E-Mail in die bevorzugte Sprache jedes Teilnehmers mit KI",
+    "ai_translate_subscriber_language_hint": "Die KI übersetzt den Subjekt- und HTML-Körper einmal pro ausgeprägter Teilnehmersprache (1 KI-Gutschrift pro Sprache). Text bereits in der Zielsprache wird unverändert gehalten.",
+    "subscriber_languages_detected": "Aktive Teilnehmersprachen",
+    "subscriber_language_header": "Sprache"
 }

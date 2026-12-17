@@ -943,8 +943,8 @@
     "media_filter_text_only": "Text Endast (exkludera media)",
     "filter_hashtags_label": "Filtrera av Hashtags",
     "filter_match_mode_label": "Match Mode",
-    "match_any": "Match någon",
-    "match_all": "Match ALL",
+    "match_any": "Matcha minst en",
+    "match_all": "Match all",
     "youtube_filters_title": "YouTube innehåll och varaktighet filter",
     "youtube_shorts_no_duration_hint": "Varaktighet filtrering gäller för långa videor; Shorts är redan begränsade till kort vertikalt format.",
     "embed_and_link_header": "Share & Embed",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Turnstile anti-bot skydd är aktiverat. Användare som skickar in den vanliga HTML-formuläret kommer att omdirigeras till prenumerationssidan för att slutföra verifieringen, medan Responsive Widget hanterar den inline.",
     "copy_code": "Kopieringskod",
     "copied_btn": "Kopierad!",
-    "open_link": "Öppen länk"
+    "open_link": "Öppen länk",
+    "allow_subscriber_language_label": "Tillåt abonnenter att välja sitt föredragna e-postspråk (standard: engelska)",
+    "preferred_email_language": "Föredras e-språk",
+    "ai_translate_subscriber_language": "Översätt och anpassa e-post till varje prenumerants föredragna språk med AI",
+    "ai_translate_subscriber_language_hint": "AI översätter ämnet och HTML-kroppen en gång per distinkt abonnentspråk (1 AI-kredit per språk). Text som redan finns på målspråket hålls oförändrad.",
+    "subscriber_languages_detected": "Aktiva abonnentspråk",
+    "subscriber_language_header": "Språkspråk"
 }

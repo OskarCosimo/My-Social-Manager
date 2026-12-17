@@ -943,8 +943,8 @@
     "media_filter_text_only": "Text Only (Exclude media)",
     "filter_hashtags_label": "Hashtags tarafından filtre",
     "filter_match_mode_label": "Maç Modu",
-    "match_any": "Maç ANY",
-    "match_all": "Maç ALL",
+    "match_any": "En azından bir tane",
+    "match_all": "Bütün Maç",
     "youtube_filters_title": "YouTube Content & Süre Filtreler",
     "youtube_shorts_no_duration_hint": "Süre filtreleme uzun videolar için geçerlidir; Kısa dikey formatla zaten sınırlıdır.",
     "embed_and_link_header": "Share & Embed",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Waterfront anti-bot koruması etkinleştirilir. Kullanıcılar açık HTML formunu eksiksiz bir doğrulama için abonelik sayfasına yönlendirecektir, ancak Responsive Widget bunu doğrusal olarak ele alır.",
     "copy_code": "Kopya Kodu",
     "copied_btn": "Copied!",
-    "open_link": "Open Link"
+    "open_link": "Open Link",
+    "allow_subscriber_language_label": "Abonelerin tercih ettikleri e-posta dilini seçmelerine izin verin (default: English)",
+    "preferred_email_language": "Tercihen e-posta dili",
+    "ai_translate_subscriber_language": "Çeviri ve e-postayı her abonenin tercih edilen dili AI kullanarak adapte edin",
+    "ai_translate_subscriber_language_hint": "AI, konuya ve HTML vücuduna bir kez farklı abone dili (1 dilinde AI kredisi). Hedef dilde zaten metin değişmemiştir.",
+    "subscriber_languages_detected": "Aktif abone diller",
+    "subscriber_language_header": "Dil Dili"
 }

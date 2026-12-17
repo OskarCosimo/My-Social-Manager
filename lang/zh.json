@@ -943,7 +943,7 @@
     "media_filter_text_only": "只文本( 除媒体)",
     "filter_hashtags_label": "通过 Hashtags 过滤",
     "filter_match_mode_label": "匹配模式",
-    "match_any": "匹配任意",
+    "match_any": "匹配至少一个",
     "match_all": "全部匹配",
     "youtube_filters_title": "YouTube 内容和时间过滤器",
     "youtube_shorts_no_duration_hint": "长度过滤适用于长视频;短片已经限于短的垂直格式.",
@@ -964,5 +964,11 @@
     "embed_html_turnstile_note": "Cloudflare Turnstile反机器人保护启用. 提交 Plain HTML 窗体的用户会被重定向到订阅页面以完成校验,而应答元件则进行内置处理.",
     "copy_code": "复制代码",
     "copied_btn": "被击败!",
-    "open_link": "打开链接"
+    "open_link": "打开链接",
+    "allow_subscriber_language_label": "允许订阅者选择首选的电子邮件语言( 默认: 英语)",
+    "preferred_email_language": "首选电子邮件语言",
+    "ai_translate_subscriber_language": "使用 AI 将电子邮件翻译为每个订阅者的首选语言",
+    "ai_translate_subscriber_language_hint": "AI将主题和HTML机构翻译一次,每个不同的订阅者语言(每个语言1个AI信用). 已使用目标语言的文本保持不变.",
+    "subscriber_languages_detected": "活动用户语言",
+    "subscriber_language_header": "语言"
 }
