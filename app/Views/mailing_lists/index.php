@@ -21,6 +21,9 @@ $emailsPercent  = getProgressPercent($emailsSent, $maxEmails);
 
 require_once __DIR__ . '/../partials/header.php';
 $currentUser = User::findById((int)$_SESSION['user_id']);
+$turnstileEnabled = (SystemSetting::get('enable_turnstile', '0') === '1');
+$scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+$baseAppUrl = $scheme . '://' . $_SERVER['HTTP_HOST'];
 ?>
 
 <div class="d-flex main-wrapper">
@@ -189,7 +192,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                             <tr>
                                 <th><?= __('name_header') ?></th>
                                 <th><?= __('access_model_header') ?></th>
-                                <th><?= __('public_link_header') ?></th>
+                                <th><?= __('embed_and_link_header') ?></th>
                                 <th><?= __('created_at_header') ?></th>
                                 <th class="text-end"><?= __('actions') ?></th>
                             </tr>
@@ -200,9 +203,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                     <td colspan="5" class="text-center text-body-secondary py-4"><?= __('no_mailing_lists_yet') ?></td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($lists as $list):
-                                    $publicUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'] . "/subscribe/" . $list['public_hash'];
-                                ?>
+                                <?php foreach ($lists as $list): ?>
                                     <tr>
                                         <td class="fw-bold">
                                             <a href="/mailinglists/<?= (int)$list['id'] ?>/subscribers" class="text-decoration-none">
@@ -213,7 +214,7 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                             <?php if (!empty($list['is_paid'])): ?>
                                                 <span class="badge bg-success d-inline-flex align-items-center gap-1">
                                                     <i class="bi bi-credit-card"></i>
-                                                    <?= number_format($list['price'], 2) ?> <?= $list['currency'] ?>
+                                                    <?= number_format((float)$list['price'], 2) ?> <?= htmlspecialchars($list['currency']) ?>
                                                     (<?= $list['payment_type'] === 'subscription' ? ucfirst($list['billing_period']) : __('one_time_fee') ?>)
                                                 </span>
                                             <?php else: ?>
@@ -221,14 +222,11 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <div class="input-group input-group-sm" style="max-width: 350px;">
-                                                <input type="text" class="form-control" value="<?= $publicUrl ?>" readonly id="link_<?= (int)$list['id'] ?>">
-                                                <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" type="button" onclick="navigator.clipboard.writeText(document.getElementById('link_<?= (int)$list['id'] ?>').value); alert('<?= addslashes(__('link_copied_alert')) ?>');">
-                                                    <i class="bi bi-clipboard"></i> <?= __('copy_link') ?>
-                                                </button>
-                                            </div>
+                                            <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#embedListModal_<?= (int)$list['id'] ?>">
+                                                <i class="bi bi-code-slash"></i> <?= __('embed_btn') ?>
+                                            </button>
                                         </td>
-                                        <td><?= $list['created_at'] ?></td>
+                                        <td><?= htmlspecialchars($list['created_at']) ?></td>
                                         <td class="text-end text-nowrap">
                                             <a href="/mailinglists/<?= (int)$list['id'] ?>/subscribers" class="btn btn-sm btn-outline-primary me-1 d-inline-flex align-items-center gap-1">
                                                 <i class="bi bi-people"></i> <?= __('view_subscribers') ?>
@@ -254,6 +252,123 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
                 </div>
             </div>
         </div>
+
+        <!-- EMBED & SHARE MODALS (PLACED OUTSIDE TABLE FOR VALID HTML DOM) -->
+        <?php if (!empty($lists)): ?>
+            <?php foreach ($lists as $list):
+                $listIdInt = (int)$list['id'];
+                $publicHash = (string)$list['public_hash'];
+                $publicUrl = $baseAppUrl . '/subscribe/' . rawurlencode($publicHash);
+                $embedScriptUrl = $baseAppUrl . '/subscribe/' . rawurlencode($publicHash) . '/embed.js?theme=auto';
+                $widgetSnippet = '<script src="' . $embedScriptUrl . '" async></script>';
+                $btnText = !empty($list['is_paid']) ? __('proceed_to_payment') : __('subscribe_now_btn');
+                $htmlFormSnippet = '<form action="' . $publicUrl . '" method="POST" target="_blank">' . "\n"
+                    . '  <input type="email" name="email" placeholder="' . __('enter_email_address') . '" required>' . "\n"
+                    . '  <button type="submit">' . $btnText . '</button>' . "\n"
+                    . '</form>';
+            ?>
+                <div class="modal fade" id="embedListModal_<?= $listIdInt ?>" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-lg modal-dialog-centered text-start">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title fw-bold d-inline-flex align-items-center gap-2">
+                                    <i class="bi bi-code-slash text-primary"></i> <?= __('embed_modal_title') ?>: <?= htmlspecialchars($list['name']) ?>
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+
+                            <div class="modal-body p-4">
+                                <!-- Public Link Section -->
+                                <div class="mb-4">
+                                    <label for="embed_public_link_<?= $listIdInt ?>" class="form-label fw-bold text-body-emphasis">
+                                        <i class="bi bi-link-45deg text-primary"></i> <?= __('public_link_header') ?>
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control font-monospace small" id="embed_public_link_<?= $listIdInt ?>" value="<?= htmlspecialchars($publicUrl) ?>" readonly>
+                                        <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" onclick="copyEmbedField('embed_public_link_<?= $listIdInt ?>', this);">
+                                            <i class="bi bi-clipboard"></i> <span><?= __('copy_link') ?></span>
+                                        </button>
+                                        <a href="<?= htmlspecialchars($publicUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1" title="<?= htmlspecialchars(__('open_link'), ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="bi bi-box-arrow-up-right"></i>
+                                        </a>
+                                    </div>
+                                </div>
+
+                                <!-- Embed Code Section -->
+                                <div class="border rounded p-3 bg-body-tertiary">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                        <h6 class="fw-bold text-body-emphasis mb-0 d-inline-flex align-items-center gap-2">
+                                            <i class="bi bi-window-plus text-primary"></i> <?= __('embed_on_website') ?>
+                                        </h6>
+                                        <div class="d-inline-flex align-items-center gap-2">
+                                            <label for="embed_theme_select_<?= $listIdInt ?>" class="small fw-semibold text-body-secondary mb-0">
+                                                <?= __('embed_theme_label') ?>:
+                                            </label>
+                                            <select
+                                                id="embed_theme_select_<?= $listIdInt ?>"
+                                                class="form-select form-select-sm w-auto"
+                                                onchange="updateEmbedWidgetSnippet(<?= $listIdInt ?>, <?= htmlspecialchars(json_encode($baseAppUrl . '/subscribe/' . rawurlencode($publicHash) . '/embed.js'), ENT_QUOTES, 'UTF-8') ?>);"
+                                            >
+                                                <option value="auto" selected><?= __('embed_theme_auto') ?></option>
+                                                <option value="light"><?= __('embed_theme_light') ?></option>
+                                                <option value="dark"><?= __('embed_theme_dark') ?></option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <ul class="nav nav-tabs mb-3" role="tablist">
+                                        <li class="nav-item" role="presentation">
+                                            <button class="nav-link active fw-semibold" id="embed-widget-tab-<?= $listIdInt ?>" data-bs-toggle="tab" data-bs-target="#embed-widget-pane-<?= $listIdInt ?>" type="button" role="tab">
+                                                <i class="bi bi-magic me-1"></i> <?= __('embed_tab_widget') ?>
+                                            </button>
+                                        </li>
+                                        <li class="nav-item" role="presentation">
+                                            <button class="nav-link fw-semibold" id="embed-html-tab-<?= $listIdInt ?>" data-bs-toggle="tab" data-bs-target="#embed-html-pane-<?= $listIdInt ?>" type="button" role="tab">
+                                                <i class="bi bi-filetype-html me-1"></i> <?= __('embed_tab_html') ?>
+                                            </button>
+                                        </li>
+                                    </ul>
+
+                                    <div class="tab-content">
+                                        <!-- Responsive JS Widget Tab -->
+                                        <div class="tab-pane fade show active" id="embed-widget-pane-<?= $listIdInt ?>" role="tabpanel">
+                                            <p class="small text-body-secondary mb-2"><?= __('embed_widget_desc') ?></p>
+                                            <textarea id="embed_widget_code_<?= $listIdInt ?>" class="form-control font-monospace small mb-2" rows="2" readonly><?= htmlspecialchars($widgetSnippet) ?></textarea>
+                                            <div class="d-flex justify-content-end">
+                                                <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1" onclick="copyEmbedField('embed_widget_code_<?= $listIdInt ?>', this);">
+                                                    <i class="bi bi-clipboard"></i> <span><?= __('copy_code') ?></span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Direct HTML Form Tab -->
+                                        <div class="tab-pane fade" id="embed-html-pane-<?= $listIdInt ?>" role="tabpanel">
+                                            <p class="small text-body-secondary mb-2"><?= __('embed_html_desc') ?></p>
+                                            <?php if ($turnstileEnabled): ?>
+                                                <div class="alert alert-warning py-2 small d-flex align-items-center gap-2 mb-2">
+                                                    <i class="bi bi-shield-exclamation flex-shrink-0"></i>
+                                                    <span><?= __('embed_html_turnstile_note') ?></span>
+                                                </div>
+                                            <?php endif; ?>
+                                            <textarea id="embed_html_code_<?= $listIdInt ?>" class="form-control font-monospace small mb-2" rows="5" readonly><?= htmlspecialchars($htmlFormSnippet) ?></textarea>
+                                            <div class="d-flex justify-content-end">
+                                                <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" onclick="copyEmbedField('embed_html_code_<?= $listIdInt ?>', this);">
+                                                    <i class="bi bi-clipboard"></i> <span><?= __('copy_code') ?></span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><?= __('close') ?></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
 
         <!-- EDIT MODALS (PLACED OUTSIDE TABLE FOR VALID HTML DOM) -->
         <?php if (!empty($lists)): ?>
@@ -401,6 +516,50 @@ $currentUser = User::findById((int)$_SESSION['user_id']);
             }
         } else {
             paidOptions.style.display = 'none';
+        }
+    }
+
+    function updateEmbedWidgetSnippet(listId, scriptBaseUrl) {
+        const selectEl = document.getElementById('embed_theme_select_' + listId);
+        const textareaEl = document.getElementById('embed_widget_code_' + listId);
+        if (!selectEl || !textareaEl) {
+            return;
+        }
+        const theme = selectEl.value || 'auto';
+        textareaEl.value = '<script src="' + scriptBaseUrl + '?theme=' + encodeURIComponent(theme) + '" async><\/script>';
+    }
+
+    function copyEmbedField(elementId, buttonEl) {
+        const field = document.getElementById(elementId);
+        if (!field) {
+            return;
+        }
+        const value = field.value;
+        const showFeedback = function() {
+            if (!buttonEl) {
+                return;
+            }
+            const labelSpan = buttonEl.querySelector('span');
+            if (!labelSpan) {
+                return;
+            }
+            const originalText = labelSpan.textContent;
+            labelSpan.textContent = <?= json_encode(__('copied_btn')) ?>;
+            setTimeout(function() {
+                labelSpan.textContent = originalText;
+            }, 1800);
+        };
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(value).then(showFeedback).catch(function() {
+                field.select();
+                document.execCommand('copy');
+                showFeedback();
+            });
+        } else {
+            field.select();
+            document.execCommand('copy');
+            showFeedback();
         }
     }
 </script>
