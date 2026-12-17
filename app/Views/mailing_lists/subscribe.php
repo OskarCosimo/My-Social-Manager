@@ -34,12 +34,11 @@ if ($isEmbed && $isPaidList) {
     }
     $formTarget = ' target="_top"';
 }
-
-if (!$isEmbed) {
-    require_once __DIR__ . '/../partials/header.php';
-} else {
-    $initialThemeAttr = ($embedTheme === 'dark' || $embedTheme === 'light') ? $embedTheme : 'light';
 ?>
+<?php if (!$isEmbed): ?>
+    <?php require_once __DIR__ . '/../partials/header.php'; ?>
+<?php else: ?>
+    <?php $initialThemeAttr = ($embedTheme === 'dark' || $embedTheme === 'light') ? $embedTheme : 'light'; ?>
 <!DOCTYPE html>
 <html lang="<?= htmlspecialchars($htmlLang) ?>" data-bs-theme="<?= htmlspecialchars($initialThemeAttr) ?>">
 <head>
@@ -77,7 +76,7 @@ if (!$isEmbed) {
     </style>
 </head>
 <body>
-<?php } ?>
+<?php endif; ?>
 
 <?php if (!$isEmbed && ($embedTheme === 'light' || $embedTheme === 'dark')): ?>
     <script>
@@ -182,8 +181,6 @@ if (!$isEmbed) {
     </script>
 </body>
 </html>
-<?php
-} else {
-    require_once __DIR__ . '/../partials/footer.php';
-}
-?>
+<?php else: ?>
+    <?php require_once __DIR__ . '/../partials/footer.php'; ?>
+<?php endif; ?>
