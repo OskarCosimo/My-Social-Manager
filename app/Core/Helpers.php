@@ -15,6 +15,13 @@ class TranslatorInstance {
         }
         return self::$instance;
     }
+
+    /**
+     * Override the active translator language for the current request only
+     */
+    public static function setLanguage(string $lang): void {
+        self::$instance = new Language($lang);
+    }
 }
 
 /**
