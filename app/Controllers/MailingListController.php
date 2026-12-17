@@ -1,6 +1,7 @@
 <?php // app/Controllers/MailingListController.php
 
 require_once __DIR__ . '/../Core/Workspace.php';
+require_once __DIR__ . '/../Core/Language.php';
 require_once __DIR__ . '/../Models/MailingList.php';
 require_once __DIR__ . '/../Models/SystemSetting.php';
 require_once __DIR__ . '/../Models/User.php';
@@ -410,6 +411,16 @@ class MailingListController {
             die("Mailing list not found.");
         }
 
+        // Apply optional language override from querystring without altering logged-in session/cookie
+        $embedLang = '';
+        $requestedLang = trim((string)($_GET['lang'] ?? ''));
+        if ($requestedLang !== '' && in_array($requestedLang, Language::getInstalledLanguages(), true)) {
+            if (class_exists('TranslatorInstance')) {
+                TranslatorInstance::setLanguage($requestedLang);
+            }
+            $embedLang = $requestedLang;
+        }
+
         // Detect embed mode, theme preference, and unique embed instance ID
         $isEmbed = isset($_GET['embed']) && $_GET['embed'] === '1';
         $embedTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
@@ -487,6 +498,9 @@ class MailingListController {
                             if (is_string($result)) {
                                 $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http");
                                 $confirmUrl = $scheme . "://" . $_SERVER['HTTP_HOST'] . "/subscribe/confirm/" . $result;
+                                if ($embedLang !== '') {
+                                    $confirmUrl .= '?lang=' . rawurlencode($embedLang);
+                                }
                                 $subject = "Confirm your subscription to " . $list['name'];
 
                                 $htmlBody = "
@@ -538,9 +552,13 @@ class MailingListController {
         $baseUrl = $scheme . "://" . $_SERVER['HTTP_HOST'];
         $defaultTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
 
+        $requestedLang = trim((string)($_GET['lang'] ?? ''));
+        $defaultLang = ($requestedLang !== '' && in_array($requestedLang, Language::getInstalledLanguages(), true)) ? $requestedLang : '';
+
         $jsBaseUrl = json_encode($baseUrl, JSON_UNESCAPED_SLASHES);
         $jsHash = json_encode($list['public_hash']);
         $jsDefaultTheme = json_encode($defaultTheme);
+        $jsDefaultLang = json_encode($defaultLang);
         $jsTitle = json_encode('Subscribe to ' . $list['name']);
 
         echo <<<JS
@@ -548,6 +566,7 @@ class MailingListController {
     var baseUrl = {$jsBaseUrl};
     var hash = {$jsHash};
     var defaultTheme = {$jsDefaultTheme};
+    var defaultLang = {$jsDefaultLang};
     var iframeTitle = {$jsTitle};
 
     var scriptEl = document.currentScript;
@@ -567,9 +586,16 @@ class MailingListController {
         theme = 'auto';
     }
 
+    var lang = scriptEl.getAttribute('data-lang') || defaultLang || '';
+
     var embedId = 'msm_' + Math.random().toString(36).slice(2, 10);
+    var iframeSrc = baseUrl + '/subscribe/' + encodeURIComponent(hash) + '?embed=1&theme=' + encodeURIComponent(theme) + '&embed_id=' + encodeURIComponent(embedId);
+    if (lang) {
+        iframeSrc += '&lang=' + encodeURIComponent(lang);
+    }
+
     var iframe = document.createElement('iframe');
-    iframe.src = baseUrl + '/subscribe/' + encodeURIComponent(hash) + '?embed=1&theme=' + encodeURIComponent(theme) + '&embed_id=' + encodeURIComponent(embedId);
+    iframe.src = iframeSrc;
     iframe.title = iframeTitle;
     iframe.setAttribute('scrolling', 'no');
     iframe.setAttribute('allowtransparency', 'true');
@@ -639,6 +665,13 @@ JS;
     }
 
     public function confirm(string $token): void {
+        $requestedLang = trim((string)($_GET['lang'] ?? ''));
+        if ($requestedLang !== '' && in_array($requestedLang, Language::getInstalledLanguages(), true)) {
+            if (class_exists('TranslatorInstance')) {
+                TranslatorInstance::setLanguage($requestedLang);
+            }
+        }
+
         $confirmed = MailingList::confirmSubscriber($token);
         $message = $confirmed ? "Your email address has been successfully confirmed!" : "Invalid or expired confirmation token.";
 
