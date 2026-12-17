@@ -396,6 +396,20 @@ try {
         }
     }
 
+    // v.1.1.2
+    // Migration: Add per-list subscriber language selection toggle and subscriber preferred language
+    if (migration_table_exists($pdo, 'mailing_lists')) {
+        if (!migration_column_exists($pdo, 'mailing_lists', 'allow_subscriber_language')) {
+            $pdo->exec("ALTER TABLE `mailing_lists` ADD COLUMN `allow_subscriber_language` TINYINT(1) NOT NULL DEFAULT 0 AFTER `require_confirmation`");
+        }
+    }
+
+    if (migration_table_exists($pdo, 'mailing_list_subscribers')) {
+        if (!migration_column_exists($pdo, 'mailing_list_subscribers', 'language')) {
+            $pdo->exec("ALTER TABLE `mailing_list_subscribers` ADD COLUMN `language` VARCHAR(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'en' AFTER `email_hash`");
+        }
+    }
+
     if (php_sapi_name() === 'cli') {
         echo "Database migrations executed successfully.\n";
     }
