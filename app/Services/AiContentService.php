@@ -38,7 +38,7 @@ class AiContentService {
     public static function cleanAiSocialPost(string $text): string {
         // Strip vision and multimodal tokens (e.g. <image|>, <image>, <|...|>)
         $text = preg_replace('/<image[^>]*>/i', '', $text);
-        $text = preg_replace('/<\|[^>]*\|>/i', '', $text);
+        $text = preg_replace('/<\|[^>]*\|>/', '', $text);
         $text = preg_replace('/<[^>]+>/', '', $text);
 
         // Remove markdown asterisks (**bold** -> bold, *italic* -> italic)
@@ -414,7 +414,8 @@ class AiContentService {
                 'html'    => $htmlContent
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        $rawResponse = self::callProvider($prompt, 2048, 0.3);
+        // Use higher token budget and extended timeout for long RSS/HTML email translations
+        $rawResponse = self::callProvider($prompt, 4096, 0.3, 600);
         if (!$rawResponse['success']) {
             return $rawResponse;
         }
@@ -485,8 +486,9 @@ class AiContentService {
     /**
      * Execute request against the configured AI provider (openai-chat, ollama, gemini).
      */
-    public static function callProvider(string $prompt, int $maxTokens = 512, float $temperature = 0.7): array {
+    public static function callProvider(string $prompt, int $maxTokens = 512, float $temperature = 0.7, int $timeoutSeconds = 300): array {
         $provider = Config::AI_PROVIDER;
+        $timeout = max(30, $timeoutSeconds);
 
         if ($provider === 'openai-chat') {
             $endpoint = Config::OPENAI_ENDPOINT;
@@ -531,7 +533,7 @@ class AiContentService {
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
             curl_setopt($ch, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+            curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 
             $response = curl_exec($ch);
             $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -556,7 +558,7 @@ class AiContentService {
                 'prompt'  => $prompt,
                 'stream'  => false,
                 'options' => [
-                    'num_ctx'     => 4096,
+                    'num_ctx'     => 8192,
                     'num_predict' => $maxTokens,
                     'temperature' => $temperature
                 ]
@@ -578,7 +580,7 @@ class AiContentService {
             curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
             curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+            curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 
             $response = curl_exec($ch);
             $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -626,7 +628,7 @@ class AiContentService {
             curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
             curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+            curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 
             $response = curl_exec($ch);
             $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
