@@ -19,6 +19,9 @@ if (php_sapi_name() !== 'cli' && !defined('INTERNAL_CRON_EXEC')) {
     die("This script can only be run from the command line or internal runner.");
 }
 
+// Prevent PHP execution timeout during AI email translations and batch publishing
+@set_time_limit(0);
+
 date_default_timezone_set('UTC');
 
 echo "[START] Publisher Worker started at " . date('Y-m-d H:i:s') . "\n";
@@ -131,10 +134,14 @@ foreach ($posts as $post) {
                                 UsageManager::incrementAiUsage((int)$post['user_id'], 1);
                                 echo " - AI adapted email for language [{$langCode}] (" . count($recipientEntries) . " recipient(s)).\n";
                             } else {
-                                echo " - AI translation fallback to default for language [{$langCode}]: " . ($translation['error'] ?? 'Unknown error') . "\n";
+                                $errMsg = "PublisherWorker AI translation fallback for post #{$post['id']} (list #{$listId}, lang {$langCode}): " . ($translation['error'] ?? 'Unknown error');
+                                echo " - {$errMsg}\n";
+                                error_log($errMsg);
                             }
                         } else {
-                            echo " - AI credits exhausted; sending default language to [{$langCode}] recipients.\n";
+                            $warnMsg = "PublisherWorker AI credits exhausted for user #{$post['user_id']} on post #{$post['id']} (lang {$langCode}); sending default language.";
+                            echo " - {$warnMsg}\n";
+                            error_log($warnMsg);
                         }
                     }
 
