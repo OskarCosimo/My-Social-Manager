@@ -66,6 +66,23 @@ if ($isEmbed && $isPaidList) {
     }
     $formTarget = ' target="_top"';
 }
+
+// Build public unsubscribe link preserving embed and language parameters
+$unsubscribeParams = [];
+if ($isEmbed) {
+    $unsubscribeParams['embed'] = '1';
+    $unsubscribeParams['theme'] = $embedTheme;
+    if ($embedId !== '') {
+        $unsubscribeParams['embed_id'] = $embedId;
+    }
+}
+if ($embedLang !== '') {
+    $unsubscribeParams['lang'] = $embedLang;
+}
+$unsubscribeUrl = '/unsubscribe/' . rawurlencode((string)$list['public_hash']);
+if (!empty($unsubscribeParams)) {
+    $unsubscribeUrl .= '?' . http_build_query($unsubscribeParams);
+}
 ?>
 <?php if (!$isEmbed): ?>
     <?php require_once __DIR__ . '/../partials/header.php'; ?>
@@ -189,6 +206,12 @@ if ($isEmbed && $isPaidList) {
                     </button>
                 </form>
             <?php endif; ?>
+
+            <div class="mt-3 pt-2 border-top">
+                <a href="<?= htmlspecialchars($unsubscribeUrl) ?>" class="small text-body-secondary text-decoration-none d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-box-arrow-right"></i> <?= __('unsubscribe_link_label') ?>
+                </a>
+            </div>
         </div>
     </div>
 </div>
