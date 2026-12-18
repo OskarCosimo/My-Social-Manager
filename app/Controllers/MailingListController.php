@@ -1,5 +1,6 @@
 <?php // app/Controllers/MailingListController.php
 
+require_once __DIR__ . '/../Core/Config.php';
 require_once __DIR__ . '/../Core/Workspace.php';
 require_once __DIR__ . '/../Core/Language.php';
 require_once __DIR__ . '/../Models/MailingList.php';
@@ -148,15 +149,24 @@ class MailingListController {
         // Group recipients by preferred language so AI runs at most once per distinct language
         $groupedByLang = [];
         foreach ($subscribers as $sub) {
-            $langKey = $useAiTranslation ? (string)($sub['language'] ?? 'en') : 'default';
-            $groupedByLang[$langKey][] = $sub['email'];
+            $subLang = (string)($sub['language'] ?? 'en');
+            $langKey = $useAiTranslation ? $subLang : 'default';
+            $groupedByLang[$langKey][] = [
+                'email' => $sub['email'],
+                'lang'  => !empty($list['allow_subscriber_language']) ? $subLang : 'en'
+            ];
         }
+
+        $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+        $baseUrl = !empty($_SERVER['HTTP_HOST'])
+            ? ($scheme . '://' . $_SERVER['HTTP_HOST'])
+            : rtrim(Config::APP_URL, '/');
 
         $emailsSentCount = 0;
         $failedCount = 0;
         $translatedLanguagesCount = 0;
 
-        foreach ($groupedByLang as $langCode => $recipientEmails) {
+        foreach ($groupedByLang as $langCode => $recipientEntries) {
             $sendSubject = $subject;
             $sendContent = $content;
 
@@ -174,14 +184,22 @@ class MailingListController {
 
             $htmlBody = "<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>" . $sendContent . "</div>";
 
-            foreach ($recipientEmails as $subscriberEmail) {
-                $to = trim((string)$subscriberEmail);
+            foreach ($recipientEntries as $entry) {
+                $to = trim((string)$entry['email']);
                 if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
                     $failedCount++;
                     continue;
                 }
 
-                if (Mailer::send($to, $sendSubject, $htmlBody)) {
+                $personalizedHtmlBody = MailingList::appendUnsubscribeFooter(
+                    $htmlBody,
+                    $list,
+                    $to,
+                    $baseUrl,
+                    (string)($entry['lang'] ?? 'en')
+                );
+
+                if (Mailer::send($to, $sendSubject, $personalizedHtmlBody)) {
                     $emailsSentCount++;
                 } else {
                     $failedCount++;
@@ -451,10 +469,7 @@ class MailingListController {
     }
 
     public function publicSubscribe(string $hash): void {
-        $db = Database::getInstance();
-        $stmt = $db->prepare("SELECT * FROM mailing_lists WHERE public_hash = ?");
-        $stmt->execute([$hash]);
-        $list = $stmt->fetch(PDO::FETCH_ASSOC);
+        $list = MailingList::getByPublicHash($hash);
 
         if (!$list) {
             http_response_code(404);
@@ -482,38 +497,15 @@ class MailingListController {
         $error = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $settings = \SystemSetting::getAll();
-            $turnstileEnabled = ($settings['enable_turnstile'] ?? '0') === '1';
-            $turnstileSecretKey = $settings['turnstile_secret_key'] ?? '';
-
-            if ($turnstileEnabled && !empty($turnstileSecretKey)) {
-                $turnstileResponse = $_POST['cf-turnstile-response'] ?? '';
-                $verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-                $verifyData = http_build_query([
-                    'secret'   => $turnstileSecretKey,
-                    'response' => $turnstileResponse,
-                    'remoteip' => $_SERVER['REMOTE_ADDR'] ?? ''
-                ]);
-
-                $ch = curl_init();
-                curl_setopt($ch, CURLOPT_URL, $verifyUrl);
-                curl_setopt($ch, CURLOPT_POST, true);
-                curl_setopt($ch, CURLOPT_POSTFIELDS, $verifyData);
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                $result = curl_exec($ch);
-                curl_close($ch);
-
-                $responseData = json_decode($result, true);
-
-                if (!($responseData['success'] ?? false)) {
-                    $error = "CAPTCHA verification failed. Please try again.";
-                }
+            if (!$this->verifyTurnstileIfEnabled()) {
+                $error = "CAPTCHA verification failed. Please try again.";
             }
 
             if (empty($error)) {
                 $email = filter_var(trim($_POST['email'] ?? ''), FILTER_VALIDATE_EMAIL);
 
                 if ($email) {
+                    $db = Database::getInstance();
                     $ownerId = (int)$list['user_id'];
                     $userPlan = Plan::getByUserId($ownerId);
                     $maxSubscribers = (int)($userPlan['max_subscribers_per_list'] ?? 0);
@@ -588,6 +580,264 @@ class MailingListController {
         }
 
         require_once __DIR__ . '/../Views/mailing_lists/subscribe.php';
+    }
+
+    /**
+     * Public mailing list unsubscribe flow supporting both email footer links and manual public requests.
+     * Uses ephemeral 10-minute signed tokens for confirmation and sends email confirmation if double opt-in is enabled.
+     */
+    public function publicUnsubscribe(string $hash): void {
+        $list = MailingList::getByPublicHash($hash);
+
+        if (!$list) {
+            http_response_code(404);
+            die("Mailing list not found.");
+        }
+
+        $installedLanguages = Language::getInstalledLanguages();
+
+        $embedLang = '';
+        $requestedLang = trim((string)($_GET['lang'] ?? ''));
+        if ($requestedLang !== '' && in_array($requestedLang, $installedLanguages, true)) {
+            if (class_exists('TranslatorInstance')) {
+                TranslatorInstance::setLanguage($requestedLang);
+            }
+            $embedLang = $requestedLang;
+        }
+
+        $isEmbed = isset($_GET['embed']) && $_GET['embed'] === '1';
+        $embedTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
+        $embedId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['embed_id'] ?? ''));
+
+        $message = '';
+        $error = '';
+        $confirmEmailToken = '';
+        $maskedEmail = '';
+        $formChallengeToken = '';
+        $listId = (int)$list['id'];
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $postedConfirmToken = trim((string)($_POST['unsub_token'] ?? ''));
+
+            if ($postedConfirmToken !== '') {
+                // Step 2 from outbound email link: verify temporary 10-minute confirmation token
+                $tokenData = MailingList::verifyTempUnsubscribeToken($postedConfirmToken, 'unsub_confirm', $listId);
+
+                if (!$tokenData || empty($tokenData['em'])) {
+                    $error = __('unsubscribe_token_expired_retry');
+                    $formChallengeToken = MailingList::createTempUnsubscribeToken($listId, null, 'unsub_form', 600);
+                } else {
+                    $targetEmail = (string)$tokenData['em'];
+
+                    if (!MailingList::isSubscribed($listId, $targetEmail)) {
+                        $message = __('unsubscribe_already_removed');
+                    } elseif (!empty($list['require_confirmation'])) {
+                        $emailConfirmToken = MailingList::createTempUnsubscribeToken($listId, $targetEmail, 'unsub_email_confirm', 600);
+                        if ($this->sendUnsubscribeConfirmationEmail($list, $targetEmail, $emailConfirmToken, $embedLang)) {
+                            $message = __('unsubscribe_confirmation_email_sent');
+                        } else {
+                            $error = __('unsubscribe_email_send_failed');
+                        }
+                    } else {
+                        MailingList::unsubscribeByEmail($listId, $targetEmail);
+                        $message = __('unsubscribe_success');
+                    }
+                }
+            } else {
+                // Manual public unsubscribe request: verify Turnstile + 10-minute form challenge token
+                if (!$this->verifyTurnstileIfEnabled()) {
+                    $error = "CAPTCHA verification failed. Please try again.";
+                }
+
+                if ($error === '') {
+                    $formToken = trim((string)($_POST['form_token'] ?? ''));
+                    $formTokenData = MailingList::verifyTempUnsubscribeToken($formToken, 'unsub_form', $listId);
+                    if (!$formTokenData) {
+                        $error = __('unsubscribe_token_expired_retry');
+                    }
+                }
+
+                if ($error === '') {
+                    $email = filter_var(trim((string)($_POST['email'] ?? '')), FILTER_VALIDATE_EMAIL);
+                    if (!$email) {
+                        $error = __('unsubscribe_invalid_email');
+                    } else {
+                        $normalizedEmail = strtolower($email);
+                        $isSubscribed = MailingList::isSubscribed($listId, $normalizedEmail);
+
+                        if (!empty($list['require_confirmation'])) {
+                            if ($isSubscribed) {
+                                $emailConfirmToken = MailingList::createTempUnsubscribeToken($listId, $normalizedEmail, 'unsub_email_confirm', 600);
+                                if ($this->sendUnsubscribeConfirmationEmail($list, $normalizedEmail, $emailConfirmToken, $embedLang)) {
+                                    $message = __('unsubscribe_confirmation_email_sent');
+                                } else {
+                                    $error = __('unsubscribe_email_send_failed');
+                                }
+                            } else {
+                                // Use generic message to prevent subscriber email enumeration
+                                $message = __('unsubscribe_confirmation_email_sent');
+                            }
+                        } else {
+                            if ($isSubscribed) {
+                                MailingList::unsubscribeByEmail($listId, $normalizedEmail);
+                            }
+                            $message = __('unsubscribe_success');
+                        }
+                    }
+                }
+
+                if ($message === '') {
+                    $formChallengeToken = MailingList::createTempUnsubscribeToken($listId, null, 'unsub_form', 600);
+                }
+            }
+        } else {
+            $emailToken = trim((string)($_GET['t'] ?? ''));
+            if ($emailToken !== '') {
+                $verifiedEmail = MailingList::verifyUnsubscribeEmailToken($emailToken, $listId);
+                if ($verifiedEmail !== null) {
+                    if (MailingList::isSubscribed($listId, $verifiedEmail)) {
+                        // Generate an ephemeral 10-minute confirmation token for the POST action
+                        $confirmEmailToken = MailingList::createTempUnsubscribeToken($listId, $verifiedEmail, 'unsub_confirm', 600);
+                        $maskedEmail = MailingList::maskEmail($verifiedEmail);
+                    } else {
+                        $message = __('unsubscribe_already_removed');
+                    }
+                } else {
+                    $error = __('unsubscribe_invalid_or_expired_token');
+                    $formChallengeToken = MailingList::createTempUnsubscribeToken($listId, null, 'unsub_form', 600);
+                }
+            } else {
+                // Generate an ephemeral 10-minute challenge token for the public form
+                $formChallengeToken = MailingList::createTempUnsubscribeToken($listId, null, 'unsub_form', 600);
+            }
+        }
+
+        require_once __DIR__ . '/../Views/mailing_lists/unsubscribe.php';
+    }
+
+    /**
+     * Finalize unsubscription when the user clicks the 10-minute email confirmation link
+     */
+    public function confirmUnsubscribe(string $token): void {
+        $installedLanguages = Language::getInstalledLanguages();
+
+        $embedLang = '';
+        $requestedLang = trim((string)($_GET['lang'] ?? ''));
+        if ($requestedLang !== '' && in_array($requestedLang, $installedLanguages, true)) {
+            if (class_exists('TranslatorInstance')) {
+                TranslatorInstance::setLanguage($requestedLang);
+            }
+            $embedLang = $requestedLang;
+        }
+
+        $isEmbed = isset($_GET['embed']) && $_GET['embed'] === '1';
+        $embedTheme = in_array($_GET['theme'] ?? '', ['light', 'dark', 'auto'], true) ? $_GET['theme'] : 'auto';
+        $embedId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_GET['embed_id'] ?? ''));
+
+        $message = '';
+        $error = '';
+        $confirmEmailToken = '';
+        $maskedEmail = '';
+        $formChallengeToken = '';
+        $list = null;
+
+        $tokenData = MailingList::verifyTempUnsubscribeToken($token, 'unsub_email_confirm');
+
+        if ($tokenData && !empty($tokenData['lid']) && !empty($tokenData['em'])) {
+            $listId = (int)$tokenData['lid'];
+            $email = (string)$tokenData['em'];
+
+            $db = Database::getInstance();
+            $stmt = $db->prepare("SELECT * FROM mailing_lists WHERE id = ?");
+            $stmt->execute([$listId]);
+            $list = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+            if ($list) {
+                if (MailingList::isSubscribed($listId, $email)) {
+                    MailingList::unsubscribeByEmail($listId, $email);
+                    $message = __('unsubscribe_success');
+                } else {
+                    $message = __('unsubscribe_already_removed');
+                }
+            } else {
+                $error = __('unsubscribe_invalid_or_expired_token');
+            }
+        } else {
+            $error = __('unsubscribe_invalid_or_expired_token');
+        }
+
+        require_once __DIR__ . '/../Views/mailing_lists/unsubscribe.php';
+    }
+
+    /**
+     * Verify Cloudflare Turnstile CAPTCHA response if enabled in system settings
+     */
+    private function verifyTurnstileIfEnabled(): bool {
+        $settings = \SystemSetting::getAll();
+        $turnstileEnabled = ($settings['enable_turnstile'] ?? '0') === '1';
+        $turnstileSecretKey = $settings['turnstile_secret_key'] ?? '';
+
+        if (!$turnstileEnabled || empty($turnstileSecretKey)) {
+            return true;
+        }
+
+        $turnstileResponse = $_POST['cf-turnstile-response'] ?? '';
+        $verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+        $verifyData = http_build_query([
+            'secret'   => $turnstileSecretKey,
+            'response' => $turnstileResponse,
+            'remoteip' => $_SERVER['REMOTE_ADDR'] ?? ''
+        ]);
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $verifyUrl);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $verifyData);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        $result = curl_exec($ch);
+        curl_close($ch);
+
+        $responseData = json_decode((string)$result, true);
+        return (bool)($responseData['success'] ?? false);
+    }
+
+    /**
+     * Send an unsubscribe confirmation email containing a 10-minute temporary confirmation link
+     */
+    private function sendUnsubscribeConfirmationEmail(array $list, string $email, string $confirmToken, string $lang = ''): bool {
+        $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+        $baseUrl = !empty($_SERVER['HTTP_HOST'])
+            ? ($scheme . '://' . $_SERVER['HTTP_HOST'])
+            : rtrim(Config::APP_URL, '/');
+
+        $confirmUrl = $baseUrl . '/unsubscribe/confirm/' . rawurlencode($confirmToken);
+        if ($lang !== '') {
+            $confirmUrl .= '?lang=' . rawurlencode($lang);
+        }
+
+        $listName = htmlspecialchars((string)$list['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $safeConfirmUrl = htmlspecialchars($confirmUrl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $subject = str_replace('{list}', (string)$list['name'], __('unsubscribe_confirm_email_subject'));
+        $heading = __('unsubscribe_confirm_email_heading');
+        $bodyIntro = str_replace('{list}', "<strong>{$listName}</strong>", __('unsubscribe_confirm_email_body'));
+        $expiryNote = __('unsubscribe_confirm_email_expiry');
+        $btnText = __('unsubscribe_confirm_btn');
+
+        $htmlBody = "
+            <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #333;'>
+                <h2>" . htmlspecialchars($heading, ENT_QUOTES | ENT_HTML5, 'UTF-8') . "</h2>
+                <p>" . $bodyIntro . "</p>
+                <p style='margin: 25px 0;'>
+                    <a href='{$safeConfirmUrl}' style='background-color: #dc3545; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;'>"
+                    . htmlspecialchars($btnText, ENT_QUOTES | ENT_HTML5, 'UTF-8')
+                    . "</a>
+                </p>
+                <p style='font-size: 13px; color: #6c757d;'>" . htmlspecialchars($expiryNote, ENT_QUOTES | ENT_HTML5, 'UTF-8') . "</p>
+            </div>
+        ";
+
+        return Mailer::send($email, $subject, $htmlBody);
     }
 
     /**
