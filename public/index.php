@@ -176,6 +176,11 @@ $router->get('/subscribe/{hash}', ['MailingListController', 'publicSubscribe']);
 $router->post('/subscribe/{hash}', ['MailingListController', 'publicSubscribe']);
 $router->get('/subscribe/{hash}/embed.js', ['MailingListController', 'embedScript']);
 
+// Public Mailing List Unsubscribe Routes
+$router->get('/unsubscribe/confirm/{token}', ['MailingListController', 'confirmUnsubscribe']);
+$router->get('/unsubscribe/{hash}', ['MailingListController', 'publicUnsubscribe']);
+$router->post('/unsubscribe/{hash}', ['MailingListController', 'publicUnsubscribe']);
+
 // --- Payment Webhooks and Redirects for Mailing Lists ---
 $router->get('/subscribe/success/{hash}', ['MailingListController', 'paymentSuccess']);
 $router->post('/webhook/mailinglist/stripe', ['MailingListController', 'stripeWebhook']);
