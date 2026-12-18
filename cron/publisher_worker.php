@@ -107,12 +107,18 @@ foreach ($posts as $post) {
                 $allowSubscriberLanguage = !empty($listInfo['allow_subscriber_language']);
                 $groupedByLang = [];
                 foreach ($subscribers as $sub) {
-                    $langKey = $allowSubscriberLanguage ? (string)($sub['language'] ?? 'en') : 'default';
-                    $groupedByLang[$langKey][] = $sub['email'];
+                    $subLang = (string)($sub['language'] ?? 'en');
+                    $langKey = $allowSubscriberLanguage ? $subLang : 'default';
+                    $groupedByLang[$langKey][] = [
+                        'email' => $sub['email'],
+                        'lang'  => $allowSubscriberLanguage ? $subLang : 'en'
+                    ];
                 }
 
+                $appBaseUrl = rtrim(Config::APP_URL, '/');
                 $sentCount = 0;
-                foreach ($groupedByLang as $langCode => $recipientEmails) {
+
+                foreach ($groupedByLang as $langCode => $recipientEntries) {
                     $sendSubject = $subject;
                     $sendHtmlBody = $htmlBody;
 
@@ -123,7 +129,7 @@ foreach ($posts as $post) {
                                 $sendSubject = str_replace('&39;', "'", html_entity_decode((string)$translation['subject'], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
                                 $sendHtmlBody = str_replace('&39;', "'", (string)$translation['html']);
                                 UsageManager::incrementAiUsage((int)$post['user_id'], 1);
-                                echo " - AI adapted email for language [{$langCode}] (" . count($recipientEmails) . " recipient(s)).\n";
+                                echo " - AI adapted email for language [{$langCode}] (" . count($recipientEntries) . " recipient(s)).\n";
                             } else {
                                 echo " - AI translation fallback to default for language [{$langCode}]: " . ($translation['error'] ?? 'Unknown error') . "\n";
                             }
@@ -132,8 +138,23 @@ foreach ($posts as $post) {
                         }
                     }
 
-                    foreach ($recipientEmails as $subscriberEmail) {
-                        if (Mailer::send($subscriberEmail, $sendSubject, $sendHtmlBody)) {
+                    foreach ($recipientEntries as $entry) {
+                        $subscriberEmail = trim((string)$entry['email']);
+                        if ($subscriberEmail === '' || !filter_var($subscriberEmail, FILTER_VALIDATE_EMAIL)) {
+                            continue;
+                        }
+
+                        $personalizedHtmlBody = $listInfo
+                            ? MailingList::appendUnsubscribeFooter(
+                                $sendHtmlBody,
+                                $listInfo,
+                                $subscriberEmail,
+                                $appBaseUrl,
+                                (string)($entry['lang'] ?? 'en')
+                            )
+                            : $sendHtmlBody;
+
+                        if (Mailer::send($subscriberEmail, $sendSubject, $personalizedHtmlBody)) {
                             $sentCount++;
                         }
                     }
